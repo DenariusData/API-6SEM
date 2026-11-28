@@ -20,7 +20,7 @@ Antes de uma tarefa entrar na Sprint e ser atribuída a alguém:
 
 - [ ] Wireframe anexado, quando a tarefa tem tela
 - [ ] Modelo de dados disponível, quando a tarefa mexe no banco ([modelagem](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/docs/modelagem-banco/modelagem-dados.md))
-- [ ] Estratégia de teste definida (unitário, integração ou validação manual)
+- [ ] Critérios de aceite objetivos o bastante para virar teste automatizado; o dev monta o plano de testes no PR seguindo o [modelo de testes](../README.md#tests)
 
 ## DoD — Definition of Done
 
@@ -30,7 +30,7 @@ Para a tarefa ser movida para **Concluído**:
 
 - [ ] Branch criada a partir de `develop` no padrão `<tipo>/AKA-<número>-descricao` ([estratégia de branch](estrategia-branch.md))
 - [ ] Commits no padrão `<tipo>: AKA-<número> <descrição>`
-- [ ] Pull Request aberto para `develop`, com o template preenchido (descrição, tarefa, como testar, checklist)
+- [ ] Pull Request aberto para `develop`, com o template preenchido (descrição, tarefa, como testar, plano de testes, checklists)
 - [ ] **Pelo menos 1 aprovação** de outra pessoa (quem abre o PR não aprova o próprio)
 - [ ] CI verde: lint, testes unitários, testes de integração e build
 - [ ] Análise do SonarQube Cloud sem reprovação no Quality Gate
@@ -39,7 +39,7 @@ Para a tarefa ser movida para **Concluído**:
 **Qualidade e aceite**
 
 - [ ] Critérios de aceite da tarefa conferidos (pelo revisor e validados pela PO)
-- [ ] Testes automatizados cobrindo os critérios de aceite, quando a tarefa tem código
+- [ ] Plano de testes do PR cobrindo todos os critérios de aceite e checklist de testes marcado, seguindo o [modelo de testes](../README.md#tests), quando a tarefa tem código
 - [ ] Decisões de produto aplicáveis verificadas
 - [ ] Sem bug crítico conhecido aberto
 - [ ] Documentação atualizada no Git, quando aplicável (API, modelagem, LGPD, manuais)
