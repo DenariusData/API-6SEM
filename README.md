@@ -12,6 +12,7 @@
     <a href="#product-backlog">Product Backlog</a>  |
     <a href="#dor">DoR</a>  |
     <a href="#dod">DoD</a>  |
+    <a href="#task-flow">Task Flow</a>  |
     <a href="#tests">Tests</a>  |
     <a href="#sprint-schedule">Sprint Schedule</a>  |
     <a href="#technologies">Technologies</a> |
@@ -174,7 +175,8 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🏃‍♂️ DoR — Definition of Ready
 
-> Full checklist used in the Sprints: [DoR and DoD checklist](docs/dor-dod.md).
+> Full checklist used in the Sprints: [DoR and DoD checklist](docs/dor-dod.md). <br />
+> Who checks: the PO writes the acceptance criteria in refinement and the team checks the DoR at Sprint Planning ([Task Flow](#task-flow), steps 1 and 2).
 
 - User story written as "As [role], I want [action], so that [benefit]", with clear and testable acceptance criteria
 - Each acceptance criterion is objective enough to become at least one automated test (no "works well" or "is fast" without a number)
@@ -190,6 +192,8 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🏆 DoD — Definition of Done
 
+> Who checks: the developer ticks it in the PR before asking for review, the reviewer verifies it in the review and the PO closes it with the acceptance ([Task Flow](#task-flow), steps 5 to 9).
+
 - Code implemented and merged into `develop` via an approved Pull Request (minimum 1 reviewer)
 - Unit tests written following the [Unit Test Model](#tests): the PR test plan covers every acceptance criterion and the test checklist is ticked
 - CI passing (lint, unit tests, integration tests, build), no open conflicts
@@ -198,6 +202,37 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 - Applicable Product Decisions (business rules) verified
 - Documentation updated in Git, when applicable
 - No known critical bugs open for the story
+
+→ [Back to top](#denarius-data)
+
+---
+
+<span id="task-flow"></span>
+
+# 🧭 Task Flow: who does what, and when
+
+The path of every task, from the card to Done. The **DoR** is checked in step 2, the **test plan** is written in step 3 and the **DoD** is complete in step 9.
+
+| # | Moment | Who | What | Where |
+|---|---|---|---|---|
+| 1 | Refinement, before the Sprint | **PO** | Writes the story and **objective acceptance criteria** (one per rule, no "works well" or "is fast" without a number) and adds the requirement label (RF, RNF or D) | Jira card |
+| 2 | Sprint Planning | **Team** (developers and PO) | Checks the **DoR**: testable criteria, requirement linked, estimated, no blocker. A criterion that cannot become a test sends the card back to the PO | Planning |
+| 3 | The developer takes the card, before coding | **Task developer** | Creates the branch and opens the PR as **Draft** with the **test plan**: each criterion → function or component → test | PR (Draft) |
+| 4 | While coding | **Developer** | Writes each test together with the code it checks (bug fix: the failing test first) and runs `pytest tests/unit` or `npm run test:unit` | Branch |
+| 5 | Before asking for review | **Developer** | Completes the test plan, ticks the **test checklist**, makes sure each new test was seen failing once and marks the PR as ready for review | PR |
+| 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build; coverage and Quality Gate (80% on new code). The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
+| 7 | Review | **Reviewer** (another team member) | Compares the test plan with the card's criteria and checks that the checklist is true: **Request changes** if anything is missing, approval if it is complete | PR |
+| 8 | Merge | **Developer** | **Squash and merge** with CI green, 1 approval and Quality Gate green | PR |
+| 9 | Acceptance | **PO** | Validates the acceptance criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
+| 10 | After the merge | **Whoever finds a weak test** | Opens a `test` card linked to the original card and assigned to its author, with priority in the next Sprint; never fixes it hidden inside an unrelated feature | Jira |
+
+| Role | Steps | In one line |
+|---|---|---|
+| PO | 1, 9 | Writes testable criteria and accepts the delivery |
+| Team | 2 | Lets into the Sprint only cards that meet the DoR |
+| Developer | 3, 4, 5, 8 | Plans the tests before coding, writes code and tests together, ticks the checklist |
+| Reviewer | 7 | The gate: no approval without a complete test plan and checklist |
+| CI and SonarQube Cloud | 6 | Check every push automatically |
 
 → [Back to top](#denarius-data)
 
@@ -295,9 +330,11 @@ A criterion can need both: the rule in a unit test, the wiring in an integration
 
 ## 3. ⏱️ When it is tested
 
+The test steps below are part of the full [Task Flow](#task-flow), which also shows the DoR and DoD checks.
+
 | Moment | What happens | Who |
 |---|---|---|
-| Card enters the Sprint ([DoR](#dor)) | The card has objective acceptance criteria; a card without them does not start | PO |
+| Refinement and Planning ([DoR](#dor)) | The PO writes objective acceptance criteria and the team checks them at Planning; a card without them does not start | PO, team |
 | Before coding | The **test plan** is written in the PR (opened as Draft): each criterion → unit → test | Developer |
 | While coding | Each test is written together with the code it checks; for a bug, the failing test comes first | Developer |
 | Before pushing | `pytest tests/unit` or `npm run test:unit` is green; each new test was seen failing once | Developer |

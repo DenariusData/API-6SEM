@@ -6,6 +6,8 @@ Acordo entre o time e a Product Owner sobre quando uma tarefa **pode começar** 
 
 Antes de uma tarefa entrar na Sprint e ser atribuída a alguém:
 
+> **Quem confere:** a PO escreve os critérios de aceite no refinamento e o time confere o DoR na Planning ([Task Flow](../README.md#task-flow), passos 1 e 2).
+
 **Sobre a história e a tarefa**
 
 - [ ] Título claro e descrição bem definida (no Jira)
@@ -25,6 +27,8 @@ Antes de uma tarefa entrar na Sprint e ser atribuída a alguém:
 ## DoD — Definition of Done
 
 Para a tarefa ser movida para **Concluído**:
+
+> **Quem confere:** o dev marca no PR antes de pedir revisão, o revisor confere na revisão e a PO fecha com o aceite ([Task Flow](../README.md#task-flow), passos 5 a 9).
 
 **Código e processo**
 
