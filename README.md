@@ -461,7 +461,7 @@ The PR template of both repositories has this table, one line per acceptance cri
 | `test_db_router.py` | `credenciais/db_router.py` → `CredenciaisRouter` | Reads and writes go to the right database; no relation across databases |
 | `test_cors_middleware.py` | `core_api/utils/cors_middleware.py` → `CorsMiddleware` | CORS headers and preflight `OPTIONS` |
 
-**Frontend**: 8 files, 44 tests.
+**Frontend**: 9 files, 44 tests.
 
 | Test file | Unit | What it checks |
 |---|---|---|
@@ -469,12 +469,13 @@ The PR template of both repositories has this table, one line per acceptance cri
 | `LogAuditoria.spec.js` | `src/components/dashboard/LogAuditoria.vue` | Read-only list, combined filters, invalid date range, CSV export, 403 and empty state |
 | `LoginView.spec.js` | `src/components/LoginView.vue` | Required fields, normalized e-mail sent, server message on failure, server unreachable |
 | `ConfirmarEmailView.spec.js` | `src/components/ConfirmarEmailView.vue` | Token confirmed and removed from the URL, expired or missing link, e-mail already in use |
-| `UploadSugestaoTipo.spec.js` | `src/components/UploadDocumento.vue` | AI-suggested type and confidence; the user's choice is kept |
+| `UploadDocumento.spec.js` | `src/components/UploadDocumento.vue` | AI-suggested type and confidence; the user's choice is kept |
 | `cadastroUsuario.spec.js` | `src/utils/cadastroUsuario.js` → `cadastrarUsuario` | Role code sent, initial password on success, server error shown as error |
 | `menus.spec.js` | `src/utils/menus.js` → `ehAdministrador`, `menusDoUsuario` | Audit and Terms menus only for the administrator |
-| `ajustesAka107.spec.js` | `src/utils/sigilo.js`, `src/utils/fonteResposta.js` | Confidentiality labels; EverySpec source label |
+| `sigilo.spec.js` | `src/utils/sigilo.js` → `NIVEIS_SIGILO`, `rotuloSigilo` | Confidentiality levels sent without accents and shown with accents |
+| `fonteResposta.spec.js` | `src/utils/fonteResposta.js` → `categoriaDaFonte` | EverySpec label only for public-base sources |
 
-Files that do not follow the naming rule yet: `UploadSugestaoTipo.spec.js` (should be `UploadDocumento.spec.js`) and `ajustesAka107.spec.js` (should be split into `sigilo.spec.js` and `fonteResposta.spec.js`).
+Every frontend test file is named after the tested file since [API-6SEM-FRONTEND#53](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/53), which renamed `UploadSugestaoTipo.spec.js` and split `ajustesAka107.spec.js`.
 
 ## 6. ▶️ How to run
 
