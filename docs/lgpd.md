@@ -2,7 +2,7 @@
 
 > RNF03 — Anonimização de dados conforme a LGPD · RNF04 — Registro de logs de acesso e manipulação · RNF05 — Registros de descaracterização da base de dados
 
-Este documento reúne **o que o sistema faz hoje** para proteger dados pessoais, com a evidência de cada item (task do Jira e PR). O que ainda não foi feito está listado na [Seção 8](#8-limitações-e-pendências), sem maquiagem.
+Este documento reúne **o que o sistema faz hoje** para proteger dados pessoais, com a evidência de cada item (task do Jira e PR). O que ainda não foi feito está listado na [Seção 10](#10-limitações-e-pendências), sem maquiagem.
 
 Documentos relacionados:
 
@@ -19,7 +19,9 @@ Documentos relacionados:
 5. [Controle de acesso](#5-controle-de-acesso)
 6. [Logs de acesso e manipulação (RNF04)](#6-logs-de-acesso-e-manipulação-rnf04)
 7. [Registro de descaracterização da base (RNF05)](#7-registro-de-descaracterização-da-base-rnf05)
-8. [Limitações e pendências](#8-limitações-e-pendências)
+8. [Exclusão, backup e retorno do titular](#8-exclusão-backup-e-retorno-do-titular)
+9. [Incidentes de segurança](#9-incidentes-de-segurança)
+10. [Limitações e pendências](#10-limitações-e-pendências)
 
 ---
 
@@ -95,7 +97,7 @@ O sistema aplica **pseudonimização**: o dado que identifica a pessoa (nome, e-
 | Logs guardam só o **uuid** do usuário, nunca nome, e-mail, telefone ou senha | `log_auditoria`, `log_acesso` | AKA-31, AKA-80 (PR #45). Teste automático confere colunas e valores |
 | Log de alteração guarda só **os nomes dos campos** alterados, não os valores antigos nem novos | `log_auditoria.campos_alterados` | AKA-31 (PR #25) |
 | **IP removido** do log de acesso | coluna `ip_origem` apagada | AKA-80 (PR #45, migration `0010_log_imutavel`) |
-| Nome exibido **na hora**, buscado no banco de credenciais; usuário excluído aparece como "Usuário removido" | tela de Auditoria | AKA-81 (PR #56) |
+| A tela de Auditoria e o CSV mostram **só o uuid** de quem fez a ação: a consulta do log não acessa o banco de credenciais (pedido do professor na apresentação de LGPD) | tela de Auditoria | AKA-81 (PR #56), AKA-116 |
 | Listas e detalhes de documentos mostram pessoas **só pelo nome**, sem e-mail | `GET /api/documents/...` | S2-35 |
 | Lista de responsáveis devolve **só id e nome** | `GET /api/responsaveis/` | S2-32 |
 | Senha guardada só como **hash** (PBKDF2, padrão do Django) | `usuario.senha_hash` | AKA-11 |
@@ -103,7 +105,7 @@ O sistema aplica **pseudonimização**: o dado que identifica a pessoa (nome, e-
 | Marca d'água com nome e e-mail montada **na hora** de gerar a imagem, **sem ser gravada** | visualizador | AKA-48 (PR #27) |
 | O PDF original **nunca sai do servidor**: o navegador recebe só imagens das páginas | visualizador | AKA-48 (PR #27) |
 
-**Sobre o termo "anonimização".** Pela LGPD (art. 5º, III e XI), dado anonimizado é o que não pode mais ser ligado à pessoa por nenhum meio razoável. O que o sistema faz é **pseudonimização**: a ligação existe, mas fica isolada no banco de credenciais. A anonimização propriamente dita (por exemplo, ao excluir uma conta) está na [Seção 8](#8-limitações-e-pendências).
+**Sobre o termo "anonimização".** Pela LGPD (art. 5º, III e XI), dado anonimizado é o que não pode mais ser ligado à pessoa por nenhum meio razoável. O que o sistema faz é **pseudonimização**: a ligação existe, mas fica isolada no banco de credenciais. Quando a conta é excluída, a linha do titular some do banco de credenciais e o uuid que fica no banco de negócio deixa de apontar para alguém (ver a [Seção 8](#8-exclusão-backup-e-retorno-do-titular)).
 
 ## 4. Direitos do titular
 
@@ -114,7 +116,8 @@ O sistema aplica **pseudonimização**: o dado que identifica a pessoa (nome, e-
 | Portabilidade | Botão *Baixar meus dados*, em **JSON ou PDF**, com dados da conta, envios, histórico de validação e acessos a documentos | AKA-75 (PR #43) |
 | — limite de abuso | Até 1 exportação por minuto e 5 por dia | AKA-76 (PR #54) |
 | — sem vazar documentos | A exportação **nunca** leva o conteúdo dos documentos, nem senha, hash ou token | AKA-77 (PR #53) |
-| Eliminação | **Não implementado** — ver [Seção 8](#8-limitações-e-pendências) | — |
+| Consentimento e revogação | Tela de termos no primeiro acesso: obrigatórios bloqueiam o acesso, opcionais podem ser recusados e revogados em *Meus dados*. Cada resposta grava usuário, termo, versão e data. Cada termo tem **validade em dias**: vencida, a resposta precisa ser renovada | AKA-109, AKA-117 |
+| Eliminação | *Meus dados › Excluir minha conta* (com a senha) ou o administrador em *Gestão de Usuários*. **Exclusão física** da linha no banco de credenciais, também depois de restaurar backup — ver [Seção 8](#8-exclusão-backup-e-retorno-do-titular) | AKA-110, AKA-119 |
 
 A identidade vem sempre do token: **não há como pedir os dados de outra pessoa**.
 
@@ -129,13 +132,13 @@ A identidade vem sempre do token: **não há como pedir os dados de outra pessoa
 
 | Log | O que registra | Onde |
 |---|---|---|
-| `log_auditoria` | Criação, alteração e exclusão de documentos, fluxo de validação (envio, aprovação, devolução), login e login falho, exportação de dados pessoais | Banco `default` |
+| `log_auditoria` | Criação, alteração e exclusão de documentos, fluxo de validação (envio, aprovação, devolução), login e login falho, exportação de dados pessoais, respostas e vencimento de termos, exclusão de conta, alertas de segurança, incidente confirmado e titulares notificados | Banco `default` |
 | `log_acesso` | Visualização de documento | Banco `default` |
 
 Cada linha guarda **quem** (uuid), **o quê** (ação), **sobre o quê** (entidade e id do registro) e **quando** (data/hora). Nenhuma guarda dado pessoal.
 
 - **Só de inclusão:** um trigger no banco recusa `UPDATE` e `DELETE` nas duas tabelas, venha do sistema, do painel administrativo ou de SQL direto. Excluir um documento ou um usuário **não** apaga o log. *Evidência:* AKA-80 (PR #45), com testes automáticos para cada caso.
-- **Consulta:** o administrador consulta e filtra o log (usuário, período, ação) e exporta o resultado em CSV. *Evidência:* AKA-81 (PR #56 do back e #44 do front).
+- **Consulta:** o administrador consulta e filtra o log (id do usuário, período, ação) e exporta o resultado em CSV. A tela mostra só o uuid, nunca o nome. *Evidência:* AKA-81 (PR #56 do back e #44 do front), AKA-116.
 
 ## 7. Registro de descaracterização da base (RNF05)
 
@@ -152,18 +155,62 @@ Registro dos procedimentos que **retiraram ou impediram** dados pessoais na base
 | 13/11/2026 | `default.log_acesso` | **IP de origem** | Coluna `ip_origem` **removida** (e com ela os IPs já gravados); a visualização deixou de gravar e a exportação deixou de mostrar o IP | IP é dado pessoal e o RF21 pede auditoria sem dado pessoal (decisão de 11/11) | AKA-80, PR #45 (back), migration `0010_log_imutavel` |
 | 13/11/2026 | `default.log_acesso`, `default.log_auditoria` | Ligação com o usuário | O log deixou de ser apagado em cascata com o usuário ou o documento; fica só o uuid | Manter a trilha de auditoria sem dado pessoal | AKA-80, PR #45 (back) |
 | 18/11/2026 | exportação de dados pessoais | Conteúdo de documentos | Confirmado por teste que a exportação não leva nenhum documento | Não vazar documento de terceiros pela portabilidade | AKA-77, PR #53 (back) |
+| 23/11/2026 | `credenciais_db.usuario`, `default.registro_pergunta`, `default.perfil_operacional` | Conta do titular | **Exclusão física** da linha do usuário; perguntas à IA e permissões apagadas; perfil sem matrícula, cargo e avatar | Direito de eliminação (art. 18, VI) | AKA-110, PR #63 (back) |
+| 30/11/2026 | tela e CSV de Auditoria | Nome do usuário | A consulta do log deixou de buscar o nome no banco de credenciais: mostra só o uuid | Auditoria sem dado pessoal, pedido do professor | AKA-116 |
+| 30/11/2026 | `credenciais_db` restaurado de backup | Contas já excluídas | Comando `reaplicar_exclusoes` apaga de novo quem voltou com o backup | A exclusão não pode ser desfeita por um backup | AKA-119 |
 
 Os usuários de demonstração (`seed_usuarios_demo`) são **fictícios**: nenhum dado pessoal real é usado em desenvolvimento, testes ou apresentação.
 
-## 8. Limitações e pendências
+## 8. Exclusão, backup e retorno do titular
+
+Pedido do professor na apresentação de LGPD: *"garantia do backup de exclusão dos dados e atualização caso o usuário deseja retornar"*.
+
+### Exclusão física (AKA-110)
+
+A linha do titular em `credenciais_db.usuario` é apagada de verdade (`DELETE`), não só marcada como inativa. No banco de negócio, as perguntas à IA e as permissões são apagadas e o perfil perde matrícula, cargo e avatar. Log, histórico e documentos ficam, com o uuid que não aponta mais para ninguém.
+
+### Garantia no backup (AKA-119, implementado)
+
+Restaurar um backup antigo traria de volta quem já pediu a exclusão. Para isso não acontecer:
+
+1. Cada exclusão guarda **só o uuid** em dois lugares: no log de auditoria (ação `EXCLUIDO`, que é imutável) e no arquivo `EXCLUSOES_ARQUIVO` (`/opt/akavision/lgpd/exclusoes.txt` na VM), que fica **fora** do volume e dos backups dos bancos.
+2. Depois de restaurar qualquer backup, **antes de liberar o sistema**, roda-se `python manage.py reaplicar_exclusoes`: ele junta os ids do log e do arquivo e apaga de novo cada titular que voltou, refazendo a limpeza do banco de negócio. Cada reaplicação vai para o log. Rodar duas vezes não muda nada; `--simular` só mostra quantos voltaram.
+3. O arquivo cobre o caso em que **os dois bancos** voltam no tempo (o log restaurado também perderia a exclusão).
+
+Procedimento detalhado no [README de deploy do back](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/deploy/README.md#restaurar-backup-sem-trazer-de-volta-quem-foi-excluído-aka-119).
+
+### Se o titular quiser voltar
+
+| Opção | Como funciona | Situação |
+|---|---|---|
+| **A. Cadastro novo** | Quem foi excluído e quer voltar recebe um **cadastro novo**, com outro uuid. Nada da conta antiga é recuperado, porque nada dela foi guardado | **Em uso hoje** (é a consequência direta da exclusão física) |
+| **B. Prazo de arrependimento** | "Excluir conta" bloquearia a conta por um prazo (ex.: 15 dias) antes da exclusão física, com um link para reativar. Passado o prazo, a exclusão acontece como hoje | **A decidir com o professor.** Atende "caso o usuário deseje retornar" sem guardar cópia, mas durante o prazo o dado ainda existe e o prazo precisaria constar no Aviso de Privacidade |
+
+**Não fazemos:** guardar uma cópia dos dados excluídos "para o caso de ele voltar". Isso contraria a eliminação pedida pelo titular (art. 18, VI) e a exclusão física.
+
+## 9. Incidentes de segurança
+
+A LGPD (art. 48) e a Resolução CD/ANPD nº 15/2024 pedem que, se um incidente afetar dados pessoais e puder causar dano relevante, o controlador comunique a ANPD e **cada titular afetado**, de forma direta e individual, em até **3 dias úteis**.
+
+| Etapa | Como funciona | Evidência |
+|---|---|---|
+| 1. Detecção | O sistema detecta sozinho: login bloqueado por senha errada, visualizações em massa e arquivos alterados em massa (ransomware, conferido pelo hash SHA-256 dos PDFs) | AKA-78, PR #64 (back) |
+| 2. Alerta ao administrador | E-mail aos administradores com só o tipo, o horário e o id; o alerta também fica na Auditoria | AKA-78 |
+| 3. Confirmação | Um alerta pode ser falso positivo. O administrador analisa e, se houve incidente, clica em *Confirmar incidente* (ou registra um incidente sem alerta na tela *Incidentes*) | AKA-114 |
+| 4. Aviso aos titulares | O sistema manda **um e-mail individual** a cada titular afetado (todos ou os escolhidos): o que aconteceu, dados afetados, o que está sendo feito, o que ele pode fazer e o contato. Ninguém vê os outros destinatários | AKA-113 |
+| 5. Registro e prazo | O incidente fica gravado (só ids), com `INCIDENTE_CONFIRMADO` e `TITULARES_NOTIFICADOS` no log; a tela mostra a data limite para comunicar a ANPD | AKA-113, AKA-114 |
+| 6. Comunicação à ANPD | Feita pelo controlador no formulário do gov.br. É processo da empresa, fora do sistema | — |
+
+## 10. Limitações e pendências
 
 O que o projeto **não** entrega hoje, para que fique claro na avaliação:
 
 | Pendência | Situação |
 |---|---|
-| **Eliminação / anonimização da conta** (art. 18, VI) | Não há rota para excluir ou anonimizar um usuário. Como o log guarda só o uuid e não apaga em cascata, a exclusão ficaria preparada: bastaria apagar o usuário no banco de credenciais para o log passar a mostrar "Usuário removido" |
-| **Registro do aceite do Termo de Uso** | O termo existe (tela no front e [PDF](Termo_de_Uso_do_Portal.pdf)), mas o aceite (usuário, versão, data) ainda não é gravado no back |
+| **Prazo de arrependimento na exclusão** | Opção B da [Seção 8](#8-exclusão-backup-e-retorno-do-titular), a decidir com o professor |
+| **Token após a exclusão** | Um token já emitido para a conta excluída vale até expirar; as rotas respondem 404 e o login deixa de funcionar na hora |
 | **Prazos de retenção** | Vários itens do inventário estão "a definir"; não há rotina automática de descarte |
 | **Texto das perguntas à IA** | `registro_pergunta` guarda a pergunta como foi digitada, e ela pode conter dado pessoal; não há anonimização desse texto |
 | **Conteúdo dos documentos** | Documentos técnicos podem citar pessoas (autores, aprovadores); o conteúdo não é anonimizado, só protegido por permissão |
-| **Notificação de incidente** (art. 48) | Não há rotina de comunicação de vazamento implementada |
+| **Feriados no prazo da ANPD** | O prazo de 3 dias úteis pula sábados e domingos, mas não feriados: o administrador confere o calendário |
+| **Comunicação à ANPD** | Feita fora do sistema, pelo formulário do gov.br |
