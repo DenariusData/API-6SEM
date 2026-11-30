@@ -12,6 +12,7 @@
     <a href="#product-backlog">Product Backlog</a>  |
     <a href="#dor">DoR</a>  |
     <a href="#dod">DoD</a>  |
+    <a href="#task-flow">Task Flow</a>  |
     <a href="#tests">Tests</a>  |
     <a href="#sprint-schedule">Sprint Schedule</a>  |
     <a href="#technologies">Technologies</a> |
@@ -174,9 +175,11 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🏃‍♂️ DoR — Definition of Ready
 
-> Full checklist used in the Sprints: [DoR and DoD checklist](docs/dor-dod.md).
+> Full checklist used in the Sprints: [DoR and DoD checklist](docs/dor-dod.md). <br />
+> Who checks: the PO writes the acceptance criteria in refinement and the team checks the DoR at Sprint Planning ([Task Flow](#task-flow), steps 1 and 2).
 
 - User story written as "As [role], I want [action], so that [benefit]", with clear and testable acceptance criteria
+- Each acceptance criterion is objective enough to become at least one automated test (no "works well" or "is fast" without a number)
 - Applicable Product Decisions (business rules) identified and linked
 - Wireframe attached, when the story involves a user-facing interface
 - Known technical dependencies identified (other stories or decisions involved)
@@ -189,8 +192,12 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🏆 DoD — Definition of Done
 
+> Who checks: the developer ticks it in the PR before asking for review, the reviewer verifies it in the review and the PO closes it with the acceptance ([Task Flow](#task-flow), steps 5 to 9).
+
 - Code implemented and merged into `develop` via an approved Pull Request (minimum 1 reviewer)
-- CI passing (build/lint), no open conflicts
+- Unit tests written following the [Unit Test Model](#tests): the PR test plan covers every acceptance criterion and the test checklist is ticked
+- CI passing (lint, unit tests, integration tests, build), no open conflicts
+- SonarQube Cloud Quality Gate green on the PR
 - Acceptance criteria validated by the Product Owner
 - Applicable Product Decisions (business rules) verified
 - Documentation updated in Git, when applicable
@@ -200,14 +207,294 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 ---
 
+<span id="task-flow"></span>
+
+# 🧭 Task Flow: who does what, and when
+
+The path of every task, from the card to Done. The **DoR** is checked in step 2, the **test plan** is written in step 3 and the **DoD** is complete in step 9.
+
+| # | Moment | Who | What | Where |
+|---|---|---|---|---|
+| 1 | Refinement, before the Sprint | **PO** | Writes the story and **objective acceptance criteria** (one per rule, no "works well" or "is fast" without a number) and adds the requirement label (RF, RNF or D) | Jira card |
+| 2 | Sprint Planning | **Team** (developers and PO) | Checks the **DoR**: testable criteria, requirement linked, estimated, no blocker. A criterion that cannot become a test sends the card back to the PO | Planning |
+| 3 | The developer takes the card, before coding | **Task developer** | Creates the branch and opens the PR as **Draft** with the **test plan**: each criterion → function or component → test | PR (Draft) |
+| 4 | While coding | **Developer** | Writes each test together with the code it checks (bug fix: the failing test first) and runs `pytest tests/unit` or `npm run test:unit` | Branch |
+| 5 | Before asking for review | **Developer** | Completes the test plan, ticks the **test checklist**, makes sure each new test was seen failing once and marks the PR as ready for review | PR |
+| 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build; coverage and Quality Gate (80% on new code). The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
+| 7 | Review | **Reviewer** (another team member) | Compares the test plan with the card's criteria and checks that the checklist is true: **Request changes** if anything is missing, approval if it is complete | PR |
+| 8 | Merge | **Developer** | **Squash and merge** with CI green, 1 approval and Quality Gate green | PR |
+| 9 | Acceptance | **PO** | Validates the acceptance criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
+| 10 | After the merge | **Whoever finds a weak test** | Opens a `test` card linked to the original card and assigned to its author, with priority in the next Sprint; never fixes it hidden inside an unrelated feature | Jira |
+
+| Role | Steps | In one line |
+|---|---|---|
+| PO | 1, 9 | Writes testable criteria and accepts the delivery |
+| Team | 2 | Lets into the Sprint only cards that meet the DoR |
+| Developer | 3, 4, 5, 8 | Plans the tests before coding, writes code and tests together, ticks the checklist |
+| Reviewer | 7 | The gate: no approval without a complete test plan and checklist |
+| CI and SonarQube Cloud | 6 | Check every push automatically |
+
+→ [Back to top](#denarius-data)
+
+---
+
 <span id="tests"></span>
 
 # 🧪 Tests
 
+Every task that changes behavior follows the **Unit Test Model** below. Before any code is written, it answers four questions: **what the unit is, what must be tested, when, and who checks it**. A test that does not follow the model is not accepted in review.
+
 | Guide | Backend | Frontend |
 |-------|---------|----------|
-| [Unit tests](docs/testes/testes-unitarios.md) | `pytest tests/unit` | `npm run test:unit` |
+| [Unit tests: step by step](docs/testes/testes-unitarios.md) | `pytest tests/unit` | `npm run test:unit` |
 | [Integration tests](docs/testes/testes-integracao.md) | `pytest tests/integration` | `npm run test:integration` |
+
+## 📌 The model in one table
+
+| Question | Rule |
+|---|---|
+| **What is the unit?** | Backend: one Python **function** (or method) that holds a business rule. Frontend: one **Vue component**, or one function in `src/utils`. |
+| **What is tested?** | Every rule that the card's acceptance criteria create or change: each path (`if`/`else`), each handled error, each role and each limit value. |
+| **When is it written?** | The test plan before coding; the tests together with the code, in the same branch and PR. A bug fix starts with a failing test. |
+| **When does it run?** | Locally before every push, and by CI on every PR and every push to `develop` and `main`. |
+| **Who writes, who checks?** | The task's developer writes. The reviewer checks the test plan and the checklist, and does not approve without them. |
+| **Where does it live?** | `tests/unit/` in each repository, one test file per tested file. |
+| **When is it done?** | Test plan complete in the PR, checklist ticked, CI green and SonarQube Cloud Quality Gate green (at least 80% coverage on new code). |
+
+## 🔁 From requirement to test
+
+```mermaid
+flowchart LR
+    A[Requirement<br/>aligned by the PO with the client] --> B[Jira card<br/>RF/RNF/D label + acceptance criteria]
+    B --> C[Test plan<br/>criterion → unit → test]
+    C --> D[Code + unit tests<br/>same branch]
+    D --> E[Pull Request<br/>template filled]
+    E --> F[Review<br/>checklist]
+    E --> G[CI<br/>lint, unit, integration, build]
+    G --> H[SonarQube Cloud<br/>coverage and history]
+    F --> I[Merge into develop]
+    H --> I
+```
+
+## 1. 🧩 Definition of unit
+
+The unit is **the smallest piece of code that implements a rule and can run alone**.
+
+| | Backend (Django + pytest) | Frontend (Vue 3 + Vitest) |
+|---|---|---|
+| **Unit** | A function or method: services, utils, decorators, middleware, database router | A component mounted alone, or a function in `src/utils` |
+| **How it is isolated** | Called directly; database, Ollama, HTTP and files are replaced with `unittest.mock.patch` | Mounted with `mount()` (Vue Test Utils) in happy-dom; `fetch` is replaced with `vi.stubGlobal` |
+| **Example** | `titulo_de_secao` in `core_api/services/rag/secoes.py` → `tests/unit/test_secoes.py` | `MeusDados.vue` in `src/components/dashboard/` → `tests/unit/MeusDados.spec.js` |
+
+- **A service is a layer, not a unit.** `core_api/services/` groups the business functions; each function inside it is a unit.
+- **An acceptance criterion is not a unit.** The criterion says *what* must hold; the developer finds *which* function or component implements it and tests that unit.
+- **Not a unit** (it gets an integration test): an endpoint with the database, a screen talking to the API, several services working together.
+
+Every unit test is isolated:
+
+- **No database**: pytest-django refuses database access in a test that does not ask for it
+- **No network**: no Ollama, no backend, no internet; every external call is a mock
+- **No real clock** when time matters: the date is passed in or patched
+- **No order between tests**: each test prepares its own data
+- **No Docker**: the whole unit suite runs on a clean machine in seconds
+
+## 2. 🎯 What is tested
+
+**Must be tested** in the task's own PR:
+
+| # | What | Example in the code |
+|---|---|---|
+| 1 | Each acceptance criterion implemented by a unit, with at least one test | AKA-26 "Filtro aplicado na recuperação": `test_a_busca_recebe_o_usuario_que_perguntou` |
+| 2 | Each path of the rule (`if`/`else`, early `return`) | Token valid, expired or signed with another key: `test_jwt_auth.py` |
+| 3 | Each handled error and what the user gets | Ollama down becomes `ErroIA`: `test_ollama_fora_do_ar_vira_erro_ia` |
+| 4 | Each difference between roles | `test_require_role_so_libera_papel_permitido` |
+| 5 | Limit values: empty, minimum, maximum, maximum + 1 | `test_texto_corta_no_limite` |
+| 6 | Every bug fix: a regression test that fails before the fix | The test is written first and committed with the fix |
+
+**Not unit tested:**
+
+- Framework and library code: Django ORM, URL routing, Vue reactivity, third-party packages
+- CSS, layout and visual details
+- Settings, constants, getters and migrations with no logic
+- Behavior that only exists with the database or the real API: it gets an integration test in the same PR
+
+**Unit or integration?**
+
+| The criterion depends on... | Test |
+|---|---|
+| The logic of one function or component | Unit (`tests/unit`) |
+| The database, a real HTTP request, or several modules wired together | Integration (`tests/integration`) |
+| A screen and the API answer together | Frontend integration (`tests/integration`, with MSW) |
+
+A criterion can need both: the rule in a unit test, the wiring in an integration test.
+
+## 3. ⏱️ When it is tested
+
+The test steps below are part of the full [Task Flow](#task-flow), which also shows the DoR and DoD checks.
+
+| Moment | What happens | Who |
+|---|---|---|
+| Refinement and Planning ([DoR](#dor)) | The PO writes objective acceptance criteria and the team checks them at Planning; a card without them does not start | PO, team |
+| Before coding | The **test plan** is written in the PR (opened as Draft): each criterion → unit → test | Developer |
+| While coding | Each test is written together with the code it checks; for a bug, the failing test comes first | Developer |
+| Before pushing | `pytest tests/unit` or `npm run test:unit` is green; each new test was seen failing once | Developer |
+| Every PR and push to `develop`/`main` | CI runs lint, unit tests, integration tests and build; SonarQube Cloud measures coverage | CI |
+| Review | The test plan matches the card and the checklist is true; otherwise **Request changes** | Reviewer |
+| After the merge | The tests run on every later PR, so whoever breaks a rule finds out in their own PR | CI |
+
+## 4. 📝 The model
+
+### 4.1 Names and places
+
+| | Backend | Frontend |
+|---|---|---|
+| **Test file** | `tests/unit/test_<file>.py` for `<package>/<file>.py` | `tests/unit/<Component>.spec.js` for `<Component>.vue`, `tests/unit/<file>.spec.js` for `src/utils/<file>.js` |
+| **Grouping** | One file per tested module | One `describe('<Component>')` per component |
+| **Test name** | `test_<situation>_<expected_result>` | `it('<expected result> when <situation>')` |
+| **Structure** | Arrange, Act, Assert, separated by a blank line | Same |
+
+- One behavior per test: when it fails, the name alone says what broke
+- No `if` or loops inside a test: repeated cases use `pytest.mark.parametrize` or `it.each`
+- Every test ends with an `assert`/`expect` on the result, not only "it ran without error"
+
+### 4.2 Backend template
+
+```python
+# tests/unit/test_<file>.py
+from unittest.mock import patch
+
+import pytest
+
+from core_api.services.<area> import <module>
+
+
+@pytest.mark.parametrize("value, expected", [("<input>", "<output>"), ("<limit>", "<output>")])
+def test_<rule>_<expected_result>(value, expected):
+    assert <module>.<function>(value) == expected
+
+
+def test_<situation>_<expected_result>():
+    # Arrange: input data and a mock for every external dependency
+    with patch.object(<module>, "<dependency>", return_value=<fake_answer>) as dependency:
+        # Act: call the unit once
+        result = <module>.<function>(<input>)
+
+    # Assert: the result and what was sent to the dependency
+    assert result == <expected>
+    dependency.assert_called_once_with(<expected_arguments>)
+```
+
+### 4.3 Frontend template
+
+```js
+// tests/unit/<Component>.spec.js
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import Component from '@/components/<path>/<Component>.vue';
+
+describe('<Component>', () => {
+  let fetchMock;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('<expected result> when <situation>', async () => {
+    // Arrange: fake API answer and component inputs
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    const wrapper = mount(Component, { props: {} });
+
+    // Act: one user action
+    await wrapper.find('<selector>').trigger('click');
+    await flushPromises();
+
+    // Assert: what the user sees and what was sent to the API
+    expect(wrapper.find('<selector>').text()).toBe('<expected text>');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+```
+
+### 4.4 Test plan (in the PR template)
+
+The PR template of both repositories has this table, one line per acceptance criterion. It is written before coding and completed before asking for review.
+
+| Acceptance criterion | Unit (file → function/component) | Test (file → name) | Type |
+|---|---|---|---|
+| "Filtro aplicado na recuperação, não na exibição" (AKA-26) | `core_api/services/rag/pergunta.py` → `responder_pergunta` | `tests/unit/test_pergunta_service.py` → `test_a_busca_recebe_o_usuario_que_perguntou` | Unit |
+| "Mesma pergunta com dois perfis retorna fontes diferentes" (AKA-26) | search + database + permissions | `tests/integration/test_permissao_busca.py` → `test_mesma_pergunta_dois_perfis_fontes_diferentes` | Integration |
+
+### 4.5 Test checklist (the author ticks, the reviewer verifies)
+
+- [ ] Every acceptance criterion is in the test plan with at least one test
+- [ ] Every path and handled error of the changed units has a test
+- [ ] Unit tests touch no database, network or real clock: external dependencies are mocked
+- [ ] Each test checks one behavior, follows Arrange/Act/Assert and its name states the expected result
+- [ ] Each new test was seen failing once (by breaking the expected value or the code)
+- [ ] `pytest tests/unit` / `npm run test:unit` pass locally
+- [ ] Bug fix: a regression test that failed before the fix is included
+
+### 4.6 Responsibility
+
+- **Author:** owns the tests of the code they change and writes the test plan. The test is part of the task, not a later task.
+- **Reviewer:** approves only when the test plan covers every criterion and the checklist is true. Approving means agreeing that the tests are adequate.
+- **Refused in review** (Request changes): a criterion without a test, no test plan, a unit test that uses the database or the network, a test with no meaningful `assert`.
+- **Weak test found after the merge:** whoever finds it opens a `test` card linked to the original card and assigned to the original author, with priority in the next Sprint. If it blocks their own task, they fix it in a separate `test:` PR reviewed by the original author, never mixed into an unrelated feature.
+
+## 5. 🗺️ Unit test map
+
+**Backend**: 8 files, 62 test functions (parametrized ones run more cases).
+
+| Test file | Unit (file → functions) | What it checks |
+|---|---|---|
+| `test_pergunta_service.py` | `core_api/services/rag/pergunta.py` → `responder_pergunta`, `formatar_paginas`; `core_api/services/rag/responder.py` → `montar_prompt_sistema` | User sent to the search, similarity filter, sources with page and section, citations, AI errors |
+| `test_secoes.py` | `core_api/services/rag/secoes.py` → `titulo_de_secao`, `secao_no_texto`, `secoes_dos_trechos` | Section titles and the section of each excerpt |
+| `test_jwt_auth.py` | `core_api/utils/jwt_auth.py` → `generate_token`, `decode_token`, `require_auth`, `require_role` | Valid, forged and expired tokens; access by role |
+| `test_classificador_tipo.py` | `core_api/services/classificador_tipo.py` → `texto_do_pdf`, `texto_para_classificar`, `RedeTipo` | PDF text cleaning and size limit; network layers and one output per class |
+| `test_ollama_rede_interna.py` | `core_api/management/commands/testar_bge_m3_local.py` → `host_da_rede_interna`, `validar_ollama_local`, `conferir_ollama_local` | Only the local machine and the internal network; no credentials in the URL |
+| `test_exportacao_formatos.py` | `core_api/services/auth/exportacao_dados.py` → `para_json`, `para_pdf` | UTF-8 JSON round trip; valid PDF with accents, page footer and Brasília time |
+| `test_db_router.py` | `credenciais/db_router.py` → `CredenciaisRouter` | Reads and writes go to the right database; no relation across databases |
+| `test_cors_middleware.py` | `core_api/utils/cors_middleware.py` → `CorsMiddleware` | CORS headers and preflight `OPTIONS` |
+
+**Frontend**: 9 files, 44 tests.
+
+| Test file | Unit | What it checks |
+|---|---|---|
+| `MeusDados.spec.js` | `src/components/dashboard/MeusDados.vue` | Name and e-mail filled, read-only role, validation, e-mail change warning, 409 on e-mail |
+| `LogAuditoria.spec.js` | `src/components/dashboard/LogAuditoria.vue` | Read-only list, combined filters, invalid date range, CSV export, 403 and empty state |
+| `LoginView.spec.js` | `src/components/LoginView.vue` | Required fields, normalized e-mail sent, server message on failure, server unreachable |
+| `ConfirmarEmailView.spec.js` | `src/components/ConfirmarEmailView.vue` | Token confirmed and removed from the URL, expired or missing link, e-mail already in use |
+| `UploadDocumento.spec.js` | `src/components/UploadDocumento.vue` | AI-suggested type and confidence; the user's choice is kept |
+| `cadastroUsuario.spec.js` | `src/utils/cadastroUsuario.js` → `cadastrarUsuario` | Role code sent, initial password on success, server error shown as error |
+| `menus.spec.js` | `src/utils/menus.js` → `ehAdministrador`, `menusDoUsuario` | Audit and Terms menus only for the administrator |
+| `sigilo.spec.js` | `src/utils/sigilo.js` → `NIVEIS_SIGILO`, `rotuloSigilo` | Confidentiality levels sent without accents and shown with accents |
+| `fonteResposta.spec.js` | `src/utils/fonteResposta.js` → `categoriaDaFonte` | EverySpec label only for public-base sources |
+
+Every frontend test file is named after the tested file since [API-6SEM-FRONTEND#53](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/53), which renamed `UploadSugestaoTipo.spec.js` and split `ajustesAka107.spec.js`.
+
+## 6. ▶️ How to run
+
+| | Backend (`API-6SEM-BACKEND`) | Frontend (`API-6SEM-FRONTEND`) |
+|---|---|---|
+| All unit tests | `pytest tests/unit` | `npm run test:unit` |
+| One file | `pytest tests/unit/test_jwt_auth.py` | `npx vitest run tests/unit/LoginView.spec.js` |
+| By name | `pytest tests/unit -k expirado` | `npx vitest run tests/unit -t "senha"` |
+| Coverage | `pytest tests/unit --cov --cov-report=term-missing` | `npm run test:coverage` |
+
+## 7. ⚙️ CI and quality gate
+
+| | Backend | Frontend |
+|---|---|---|
+| Pipeline (`.github/workflows/ci.yml`) | `lint` → `test` (unit) → `integration-tests` | `lint` → `unit-tests` → `integration-tests`, and `build` |
+| Coverage and history | `sonarqube` job runs unit + integration tests and sends coverage to [SonarQube Cloud](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND) | Same, [SonarQube Cloud](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND) |
+| Quality Gate on each PR | At least 80% coverage on new code and no new issue rated below A | Same |
+
+A failed test turns the PR red. The coverage sent to SonarQube Cloud adds unit and integration tests, so a line tested only by integration also counts.
 
 → [Back to top](#denarius-data)
 

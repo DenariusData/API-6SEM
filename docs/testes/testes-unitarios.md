@@ -2,6 +2,8 @@
 
 Guia para rodar, entender e escrever os testes unitários do **AkaVision** (backend e frontend).
 
+> **Modelo de testes** (o que é a unidade, o que testar, quando, quem confere, templates e mapa dos testes): [README do projeto, seção Tests](../../README.md#tests). Este guia mostra como rodar e escrever os testes no dia a dia.
+>
 > Testes de integração ficam em outro guia: [testes-integracao.md](testes-integracao.md).
 
 ## O que é um teste unitário aqui
@@ -34,20 +36,16 @@ API-6SEM-BACKEND/
 ├── pyproject.toml              # [tool.pytest.ini_options] e [tool.coverage.run]
 └── tests/
     └── unit/
-        ├── test_jwt_auth.py          # core_api/utils/jwt_auth.py
-        ├── test_db_router.py         # credenciais/db_router.py
-        ├── test_cors_middleware.py   # core_api/utils/cors_middleware.py
-        └── test_pergunta_service.py  # core_api/services/rag/pergunta.py
+        └── test_<arquivo>.py   # um arquivo de teste por arquivo testado
 
 API-6SEM-FRONTEND/
-├── vite.config.js              # bloco "test" do Vitest
+├── vite.config.js              # bloco "test" do Vitest (projetos unit e integration)
 └── tests/
     └── unit/
-        ├── LoginView.spec.js
-        └── TermsView.spec.js
+        └── <Componente>.spec.js
 ```
 
-Regra: o nome do arquivo de teste aponta para o arquivo testado (`jwt_auth.py` → `test_jwt_auth.py`, `LoginView.vue` → `LoginView.spec.js`).
+Regra: o nome do arquivo de teste aponta para o arquivo testado (`jwt_auth.py` → `test_jwt_auth.py`, `LoginView.vue` → `LoginView.spec.js`). A lista completa de arquivos, com a unidade e o que cada um confere, está no [mapa de testes do README](../../README.md#tests).
 
 ## Como rodar
 
@@ -65,12 +63,12 @@ pytest tests/unit
 
 Saída esperada:
 
+Todos os arquivos com pontos (`.`), um por teste, e no fim `N passed`, sem `failed` nem `error`:
+
 ```text
-tests/unit/test_cors_middleware.py ..                    [  6%]
-tests/unit/test_db_router.py ..........                  [ 41%]
-tests/unit/test_jwt_auth.py ........                     [ 68%]
-tests/unit/test_pergunta_service.py .........            [100%]
-29 passed in 0.40s
+tests/unit/test_cors_middleware.py ..                    [  2%]
+...
+N passed in X.XXs
 ```
 
 Comandos úteis:
@@ -95,9 +93,11 @@ npm run test:unit
 
 Saída esperada:
 
+Todos os arquivos e testes como `passed`, sem `failed`:
+
 ```text
- Test Files  2 passed (2)
-      Tests  8 passed (8)
+ Test Files  N passed (N)
+      Tests  N passed (N)
 ```
 
 Comandos úteis:
@@ -245,10 +245,11 @@ Se o teste precisar de banco ou de outro serviço rodando, ele não é unitário
 
 ## CI
 
-Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`, job `unit-tests`). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho e não pode ser mesclado.
+Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`: job `test` no backend, `unit-tests` no frontend). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho. No backend o `test` é obrigatório para o merge; no frontend o revisor não aprova PR com teste vermelho (ver o [modelo](../../README.md#tests)).
 
 ```text
-lint ──> unit-tests ──> integration-tests
+backend:  lint ──> test ──> integration-tests
+frontend: lint ──> unit-tests ──> integration-tests
 ```
 
 ## Problemas comuns
