@@ -37,16 +37,54 @@ Além disso, **a IA roda localmente** (Ollama, decisão D1): nenhum documento ne
 
 ## 2. Separação da base de identificação
 
-Os dados de identificação ficam num **banco separado** (`credenciais_db`), longe do banco de documentos (`default`):
+### Como é
 
-| Banco | Guarda |
-|---|---|
-| `credenciais_db` | Usuário: nome, e-mail, hash da senha, papel, dados de login e de confirmação de e-mail |
-| `default` | Documentos, trechos e embeddings, permissões, histórico, logs. Pessoas aparecem **só pelo uuid** |
+Os dados de identificação ficam num **banco separado**, em outro servidor PostgreSQL, longe do banco de documentos:
 
-O vínculo entre os dois é só o uuid do usuário (`PerfilOperacional`). Quem tem acesso ao banco de documentos, ou a um backup dele, **não consegue identificar ninguém** sem também ter o banco de credenciais.
+| Banco (container) | Porta | Guarda |
+|---|---|---|
+| `credenciais` (`credenciais-postgres`) | 5433 | Usuário: nome, e-mail, hash da senha, papel, dados de login e de confirmação de e-mail |
+| `rag` (`rag-postgres`) | 5434 | Documentos, trechos e embeddings, permissões, histórico, termos, incidentes, logs. Pessoas aparecem **só pelo uuid** |
+
+- Cada banco tem **usuário e senha próprios** (gerados no `.env` da VM pelo `instalar-vm.sh`) e só aceita conexão de dentro da própria máquina (`127.0.0.1`). Ver [`docker-compose.prod.yml`](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/deploy/docker-compose.prod.yml).
+- No Django, o roteador [`credenciais/db_router.py`](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/credenciais/db_router.py) manda o app `credenciais` (model `Usuario`) para o banco de credenciais e todo o resto para o `rag`, e **recusa relação** entre os dois.
+- O vínculo é só o uuid: `PerfilOperacional.usuario_id` guarda o mesmo uuid de `credenciais.usuario.id`, **sem chave estrangeira** (não existe FK entre bancos). Testes automáticos conferem que cada app vai para o banco certo e que não há relação entre os dois (`test_db_router`), e que as tabelas de log não têm coluna de dado pessoal (`test_log_auditoria`, `test_log_imutavel`).
 
 *Evidência:* AKA-11 (PR #8 do back), modelagem em [`modelagem-dados.md`](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/docs/modelagem-banco/modelagem-dados.md), Seção 1.8.
+
+### O que essa separação garante (LGPD)
+
+Pergunta da apresentação de LGPD: *"o que garantimos da LGPD fazendo essa separação?"*
+
+| Garantia | Artigo | Por quê |
+|---|---|---|
+| **Pseudonimização** | art. 13, §4º | O banco de negócio sozinho não identifica ninguém: para saber quem é o uuid é preciso a informação guardada à parte, em ambiente separado e com outra senha. É exatamente a definição de pseudonimização da lei |
+| **Segurança e prevenção** | art. 6º, VII e VIII; art. 46 | Um vazamento do banco de documentos, do log, das perguntas à IA ou de um backup deles **não expõe nome nem e-mail**. O dano possível de um incidente fica menor |
+| **Necessidade (minimização)** | art. 6º, III | Cada parte do sistema acessa só o dado de que precisa: a busca, a IA, os logs e a validação trabalham com o uuid; só o login e *Meus dados* leem o banco de credenciais |
+| **Eliminação** | art. 18, VI | Apagar a linha do titular no banco de credenciais desidentifica todo o resto de uma vez, **sem mexer no log**, que é imutável (AKA-110). Ver a [Seção 4](#4-direitos-do-titular) |
+| **Auditoria sem dado pessoal** | art. 6º, X (responsabilização) | O log grava e mostra só o uuid (AKA-80, AKA-116): a trilha de auditoria existe sem copiar dado pessoal |
+| **Menor risco em incidente** | art. 48, §1º, III e Res. CD/ANPD nº 15/2024 | Na comunicação de incidente, a lei pede as medidas técnicas de proteção usadas; dados pseudonimizados reduzem o risco avaliado para os titulares |
+
+### O que ela **não** garante
+
+- **Quem tem acesso aos dois bancos consegue cruzar os dados.** Por isso as credenciais de cada banco são diferentes, ficam só no `.env` da VM (permissão 600) e as portas não saem da máquina.
+- **Texto livre pode conter dado pessoal digitado:** perguntas à IA, comentário de devolução, texto dos documentos. A separação protege o que o sistema guarda de propósito, não o que o usuário escreve. Esses textos são tratados por permissão e pela exclusão da conta (as perguntas são apagadas).
+- **Não é anonimização:** a ligação uuid → pessoa existe enquanto a conta existe (ver a nota da [Seção 3](#3-pseudonimização-e-minimização-rnf03)).
+
+### Como mostrar ao vivo
+
+Na VM do back:
+
+```bash
+docker ps                      # dois containers: credenciais-postgres e rag-postgres
+
+docker exec -it credenciais-postgres psql -U credenciais -d credenciais \
+  -c "select nome, email from usuario limit 3;"     # nome e e-mail ficam aqui
+
+docker exec -it rag-postgres psql -U rag -d rag \
+  -c "select usuario_id, acao, criado_em from log_auditoria order by id desc limit 3;"
+                                                     # aqui só o uuid
+```
 
 ## 3. Pseudonimização e minimização (RNF03)
 
