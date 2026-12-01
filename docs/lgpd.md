@@ -116,7 +116,7 @@ O sistema aplica **pseudonimização**: o dado que identifica a pessoa (nome, e-
 | Portabilidade | Botão *Baixar meus dados*, em **JSON ou PDF**, com dados da conta, envios, histórico de validação e acessos a documentos | AKA-75 (PR #43) |
 | — limite de abuso | Até 1 exportação por minuto e 5 por dia | AKA-76 (PR #54) |
 | — sem vazar documentos | A exportação **nunca** leva o conteúdo dos documentos, nem senha, hash ou token | AKA-77 (PR #53) |
-| Consentimento e revogação | Tela de termos no primeiro acesso: obrigatórios bloqueiam o acesso, opcionais podem ser recusados e revogados em *Meus dados*. Cada resposta grava usuário, termo, versão e data. Cada termo tem **validade em dias**: vencida, a resposta precisa ser renovada | AKA-109, AKA-117 |
+| Consentimento e revogação | Tela de termos no primeiro acesso: obrigatórios bloqueiam o acesso, opcionais podem ser recusados e revogados em *Meus dados*. Cada resposta grava usuário, termo, versão e data. Cada termo tem **validade em dias**: vencida, a resposta precisa ser renovada. O administrador edita **cada parte do termo sozinha** (Termo de Uso, Aviso de Privacidade, Comunicações...), cada uma com o seu obrigatório ou opcional: só a parte nova volta para o aceite | AKA-109, AKA-117 |
 | Eliminação | *Meus dados › Excluir minha conta* (com a senha) ou o administrador em *Gestão de Usuários*. **Exclusão física** da linha no banco de credenciais, também depois de restaurar backup — ver [Seção 8](#8-exclusão-backup-e-retorno-do-titular) | AKA-110, AKA-119 |
 
 A identidade vem sempre do token: **não há como pedir os dados de outra pessoa**.
@@ -157,7 +157,7 @@ Registro dos procedimentos que **retiraram ou impediram** dados pessoais na base
 | 18/11/2026 | exportação de dados pessoais | Conteúdo de documentos | Confirmado por teste que a exportação não leva nenhum documento | Não vazar documento de terceiros pela portabilidade | AKA-77, PR #53 (back) |
 | 23/11/2026 | `credenciais_db.usuario`, `default.registro_pergunta`, `default.perfil_operacional` | Conta do titular | **Exclusão física** da linha do usuário; perguntas à IA e permissões apagadas; perfil sem matrícula, cargo e avatar | Direito de eliminação (art. 18, VI) | AKA-110, PR #63 (back) |
 | 30/11/2026 | tela e CSV de Auditoria | Nome do usuário | A consulta do log deixou de buscar o nome no banco de credenciais: mostra só o uuid | Auditoria sem dado pessoal, pedido do professor | AKA-116 |
-| 30/11/2026 | `credenciais_db` restaurado de backup | Contas já excluídas | Comando `reaplicar_exclusoes` apaga de novo quem voltou com o backup | A exclusão não pode ser desfeita por um backup | AKA-119 |
+| 30/11/2026 | `credenciais_db` restaurado de backup | Contas já excluídas | Tabela `exclusao_titular` (só o uuid), trigger e função no próprio banco apagam de novo quem voltou com o backup; o comando `reaplicar_exclusoes` refaz a limpeza do banco de negócio | A exclusão não pode ser desfeita por um backup | AKA-119, migration `credenciais/0004_exclusao_titular` |
 
 Os usuários de demonstração (`seed_usuarios_demo`) são **fictícios**: nenhum dado pessoal real é usado em desenvolvimento, testes ou apresentação.
 
@@ -171,13 +171,16 @@ A linha do titular em `credenciais_db.usuario` é apagada de verdade (`DELETE`),
 
 ### Garantia no backup (AKA-119, implementado)
 
-Restaurar um backup antigo traria de volta quem já pediu a exclusão. Para isso não acontecer:
+Restaurar um backup antigo traria de volta quem já pediu a exclusão. A regra fica **no próprio banco de dados**, sem arquivo fora dele:
 
-1. Cada exclusão guarda **só o uuid** em dois lugares: no log de auditoria (ação `EXCLUIDO`, que é imutável) e no arquivo `EXCLUSOES_ARQUIVO` (`/opt/akavision/lgpd/exclusoes.txt` na VM), que fica **fora** do volume e dos backups dos bancos.
-2. Depois de restaurar qualquer backup, **antes de liberar o sistema**, roda-se `python manage.py reaplicar_exclusoes`: ele junta os ids do log e do arquivo e apaga de novo cada titular que voltou, refazendo a limpeza do banco de negócio. Cada reaplicação vai para o log. Rodar duas vezes não muda nada; `--simular` só mostra quantos voltaram.
-3. O arquivo cobre o caso em que **os dois bancos** voltam no tempo (o log restaurado também perderia a exclusão).
+1. **Tabela `exclusao_titular`** no banco de credenciais, com **só o uuid** e a data. Ela é gravada na mesma transação que apaga o usuário, e o banco recusa `UPDATE` e `DELETE` nela (só inclusão, como o log de auditoria). O log de auditoria (ação `EXCLUIDO`, no banco de negócio) guarda o mesmo uuid.
+2. **Trigger em `usuario`**: qualquer `INSERT` de um uuid listado na tabela é barrado pelo banco, venha do sistema, de SQL direto ou de `pg_restore --data-only`.
+3. **Função `aplicar_exclusoes_credenciais()`**: apaga de `usuario` quem estiver na tabela. Cobre a restauração completa (`pg_restore --clean`), em que o `pg_dump` só recria o trigger depois de carregar os dados.
+4. **Restauração sobre um banco existente**: o `pg_restore` pula a tabela `exclusao_titular` por uma lista (`-L`), para ela não voltar a um estado antigo. Em seguida roda-se a função do passo 3.
+5. **Banco de negócio**: depois de restaurá-lo, `python manage.py reaplicar_exclusoes` junta a tabela e o log e refaz a limpeza (perguntas, permissões, perfil). Rodar duas vezes não muda nada; `--simular` só mostra quantos voltaram.
+6. **Rede de segurança no login**: se alguém voltou e ninguém rodou nada ainda, o primeiro login dele apaga a conta de novo e é recusado.
 
-Procedimento detalhado no [README de deploy do back](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/deploy/README.md#restaurar-backup-sem-trazer-de-volta-quem-foi-excluído-aka-119).
+Procedimento com os comandos no [README de deploy do back](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/deploy/README.md#backup-e-restauração-sem-trazer-de-volta-quem-foi-excluído-aka-119).
 
 ### Se o titular quiser voltar
 
@@ -207,6 +210,8 @@ O que o projeto **não** entrega hoje, para que fique claro na avaliação:
 
 | Pendência | Situação |
 |---|---|
+| **Restaurar sem pular a tabela de exclusões** | Se os dois bancos forem restaurados sobre bancos existentes sem o `-L`, a tabela e o log voltam ao mesmo ponto antigo e perdem as exclusões recentes. O procedimento do README manda sempre pular a tabela |
+| **Retenção dos backups** | Os arquivos de backup antigos continuam guardando o dado do titular enquanto existirem: o sistema impede que ele volte ao ar, mas não apaga a cópia do arquivo. Falta definir o prazo de retenção dos backups |
 | **Prazo de arrependimento na exclusão** | Opção B da [Seção 8](#8-exclusão-backup-e-retorno-do-titular), a decidir com o professor |
 | **Token após a exclusão** | Um token já emitido para a conta excluída vale até expirar; as rotas respondem 404 e o login deixa de funcionar na hora |
 | **Prazos de retenção** | Vários itens do inventário estão "a definir"; não há rotina automática de descarte |
