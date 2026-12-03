@@ -116,10 +116,29 @@ O sistema aplica **pseudonimização**: o dado que identifica a pessoa (nome, e-
 | Portabilidade | Botão *Baixar meus dados*, em **JSON ou PDF**, com dados da conta, envios, histórico de validação e acessos a documentos | AKA-75 (PR #43) |
 | — limite de abuso | Até 1 exportação por minuto e 5 por dia | AKA-76 (PR #54) |
 | — sem vazar documentos | A exportação **nunca** leva o conteúdo dos documentos, nem senha, hash ou token | AKA-77 (PR #53) |
-| Consentimento e revogação | Tela de termos no primeiro acesso: obrigatórios bloqueiam o acesso, opcionais podem ser recusados e revogados em *Meus dados*. Cada resposta grava usuário, termo, versão e data. Cada termo tem **validade em dias**: vencida, a resposta precisa ser renovada. O administrador edita **cada parte do termo sozinha** (Termo de Uso, Aviso de Privacidade, Comunicações...), cada uma com o seu obrigatório ou opcional: só a parte nova volta para o aceite | AKA-109, AKA-117 |
+| Consentimento e revogação | Tela de termos no primeiro acesso: obrigatórios bloqueiam o acesso, opcionais podem ser recusados e revogados em *Meus dados*. Cada resposta grava usuário, termo, versão, data e o **hash do termo** (ver [Prova de consentimento](#prova-de-consentimento-aka-109)). Cada termo tem **validade em dias**: vencida, a resposta precisa ser renovada. O administrador edita **cada parte do termo sozinha** (Termo de Uso, Aviso de Privacidade, Comunicações...), cada uma com o seu obrigatório ou opcional: só a parte nova volta para o aceite | AKA-109, AKA-117 |
 | Eliminação | *Meus dados › Excluir minha conta* (com a senha) ou o administrador em *Gestão de Usuários*. **Exclusão física** da linha no banco de credenciais, também depois de restaurar backup — ver [Seção 8](#8-exclusão-backup-e-retorno-do-titular) | AKA-110, AKA-119 |
 
 A identidade vem sempre do token: **não há como pedir os dados de outra pessoa**.
+
+### Prova de consentimento (AKA-109)
+
+A LGPD (art. 8º, §2º) põe o **ônus da prova** do consentimento no controlador. Cenário: o usuário recusou receber e-mail da empresa, a empresa manda, e ele abre um processo. A empresa precisa mostrar o que ele respondeu, quando, e diante de qual versão do termo.
+
+| O que fica gravado | Onde | Para que serve |
+|---|---|---|
+| **Hash SHA-256 de cada versão do termo** (título, versão, texto, obrigatório e validade) | `termo.hash_conteudo`, calculado ao cadastrar | Mostra que aquele texto é aquele e não foi alterado. Versão nova, hash novo |
+| **Hash do termo na hora da resposta** | `aceite_termo.hash_termo` | Liga a resposta ao texto exato que o usuário viu |
+| **Hash do conjunto de termos em vigor** | `aceite_termo.hash_documento` | Mostra qual "documento" (todos os termos juntos) estava valendo naquele dia |
+| **Lote da resposta** | `aceite_termo.lote_id` | Junta o que o usuário respondeu na mesma tela: aceitou A e B, recusou C |
+| Usuário (só o uuid), aceitou ou recusou, data | `aceite_termo` | A resposta em si |
+
+- **Só inclusão, no banco.** Um trigger recusa alterar ou apagar uma resposta, e outro recusa alterar o conteúdo de um termo (título, versão, texto, obrigatório, validade, hash) ou apagá-lo. Vale para o ORM, o admin e SQL direto. Só dá para desativar o termo, o que acontece quando sai versão nova.
+- **Termo novo, hash novo, resposta nova.** Quando o administrador publica uma versão, o hash muda e todos precisam responder de novo; as respostas antigas ficam com o hash antigo.
+- **Comprovante.** O administrador consulta `GET /api/termos/comprovante/?usuario_id=<uuid>` e recebe, em ordem de data, cada resposta com o termo, a versão, os hashes, o lote, se é a vigente e se o termo **ainda bate com o hash** (`integro`).
+- **Conferência.** `python manage.py verificar_termos` recalcula o hash de todos os termos e confere o de cada resposta. Sai com erro se achar qualquer diferença, então pode ser agendado.
+
+Não há IP nem navegador na resposta: o IP é dado pessoal e foi retirado do log por decisão de 11/11 (Seção 7). A prova é o uuid, a data, a resposta e o hash.
 
 ## 5. Controle de acesso
 
@@ -158,6 +177,7 @@ Registro dos procedimentos que **retiraram ou impediram** dados pessoais na base
 | 23/11/2026 | `credenciais_db.usuario`, `default.registro_pergunta`, `default.perfil_operacional` | Conta do titular | **Exclusão física** da linha do usuário; perguntas à IA e permissões apagadas; perfil sem matrícula, cargo e avatar | Direito de eliminação (art. 18, VI) | AKA-110, PR #63 (back) |
 | 30/11/2026 | tela e CSV de Auditoria | Nome do usuário | A consulta do log deixou de buscar o nome no banco de credenciais: mostra só o uuid | Auditoria sem dado pessoal, pedido do professor | AKA-116 |
 | 30/11/2026 | `credenciais_db` restaurado de backup | Contas já excluídas | Tabela `exclusao_titular` (só o uuid), trigger e função no próprio banco apagam de novo quem voltou com o backup; o comando `reaplicar_exclusoes` refaz a limpeza do banco de negócio | A exclusão não pode ser desfeita por um backup | AKA-119, migration `credenciais/0004_exclusao_titular` |
+| 03/12/2026 | `default.termo`, `default.aceite_termo` | Conteúdo dos termos e respostas | Hash SHA-256 de cada versão do termo e de cada resposta; triggers recusam alterar ou apagar. A resposta guarda só o uuid, sem IP | Provar o consentimento sem ampliar o dado pessoal (art. 8º, §2º) | AKA-109, migrations `core_api/0019` e `0020` |
 
 Os usuários de demonstração (`seed_usuarios_demo`) são **fictícios**: nenhum dado pessoal real é usado em desenvolvimento, testes ou apresentação.
 
@@ -212,6 +232,8 @@ O que o projeto **não** entrega hoje, para que fique claro na avaliação:
 |---|---|
 | **Restaurar sem pular a tabela de exclusões** | Se os dois bancos forem restaurados sobre bancos existentes sem o `-L`, a tabela e o log voltam ao mesmo ponto antigo e perdem as exclusões recentes. O procedimento do README manda sempre pular a tabela |
 | **Retenção dos backups** | Os arquivos de backup antigos continuam guardando o dado do titular enquanto existirem: o sistema impede que ele volte ao ar, mas não apaga a cópia do arquivo. Falta definir o prazo de retenção dos backups |
+| **Prova de consentimento: limites** | O trigger não vale contra quem é dono das tabelas ou superusuário do banco (o usuário da aplicação não deve ser dono), e o `TRUNCATE` não é bloqueado. As respostas anteriores à AKA-109 têm o hash do termo, mas **não** o do conjunto em vigor. Não há IP nem navegador na resposta, de propósito |
+| **Respostas depois da exclusão da conta** | `aceite_termo` guarda só o uuid e continua existindo depois que a conta é excluída, como prova (art. 16 da LGPD). Se isso basta como base legal, é ponto para o professor ou o jurídico confirmar |
 | **Prazo de arrependimento na exclusão** | Opção B da [Seção 8](#8-exclusão-backup-e-retorno-do-titular), a decidir com o professor |
 | **Token após a exclusão** | Um token já emitido para a conta excluída vale até expirar; as rotas respondem 404 e o login deixa de funcionar na hora |
 | **Prazos de retenção** | Vários itens do inventário estão "a definir"; não há rotina automática de descarte |
