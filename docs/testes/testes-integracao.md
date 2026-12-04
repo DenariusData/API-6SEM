@@ -2,7 +2,7 @@
 
 Guia para rodar, entender e escrever os testes de integração do **AkaVision** (backend e frontend).
 
-> Testes unitários ficam em outro guia: [testes-unitarios.md](testes-unitarios.md).
+> O modelo de testes de integração (o que é integrado, o que testar, quando, quem confere, checklist e mapa dos testes) está no [README do projeto](../../README.md#integration-tests). Testes unitários ficam em outro guia: [testes-unitarios.md](testes-unitarios.md).
 
 ## O que é um teste de integração aqui
 
@@ -20,7 +20,7 @@ Um teste de integração verifica **várias partes funcionando juntas**, do jeit
 | Rede | `fetch`/`requests` trocados por mock | HTTP de verdade (MSW responde no frontend) |
 | Ollama (IA) | mock | mock (não depende de modelo no CI) |
 | Precisa de Docker | não | sim, no backend |
-| Tempo | < 1 s | alguns segundos |
+| Tempo | < 1 s | alguns segundos por arquivo; a suíte inteira do backend leva cerca de 13 minutos |
 | Quando falha | a regra de negócio quebrou | as partes não conversam mais (rota, schema, contrato da API) |
 
 ## Ferramentas
@@ -38,14 +38,12 @@ Um teste de integração verifica **várias partes funcionando juntas**, do jeit
 
 ```text
 API-6SEM-BACKEND/
-├── docker-compose.yml           # postgres (5432, pgvector) e credenciais-postgres (5433)
+├── docker-compose.yml           # postgres (5434, pgvector) e credenciais-postgres (5433)
 └── tests/
+    ├── conftest.py              # desliga o bloqueio por termos fora dos testes de termos
     └── integration/
-        ├── test_auth.py         # login, perfil, gestão de usuários
-        ├── test_upload.py       # upload de documento
-        ├── test_pergunta.py     # endpoint de perguntas + registro no banco
-        ├── test_documento.py    # constraints e triggers do banco de negócio
-        └── test_validacao.py    # estados de validação, histórico e migrations
+        ├── permissao.py         # helper compartilhado dos testes de permissão
+        └── test_<funcionalidade>.py   # 28 arquivos, um por funcionalidade (mapa no README)
 
 API-6SEM-FRONTEND/
 ├── vite.config.js               # projetos "unit" (happy-dom) e "integration" (jsdom + MSW)
@@ -53,9 +51,10 @@ API-6SEM-FRONTEND/
     └── integration/
         ├── server.js            # servidor MSW
         ├── setup.js             # liga/desliga o MSW e limpa o estado entre testes
-        ├── login.spec.js        # App.vue: login → termos → painel
-        └── pergunta.spec.js     # DashboardView: pergunta à IA com fontes
+        └── <fluxo>.spec.js      # 6 arquivos: acervo, excluirConta, exportarDados, login, pergunta, termos
 ```
+
+A lista de cada arquivo e do que ele cobre está no [mapa dos testes de integração](../../README.md#integration-tests).
 
 ## Como rodar
 
@@ -72,7 +71,7 @@ pip install -r requirements-dev.txt
 docker compose up -d               # sobe os dois bancos
 ```
 
-O banco de negócio precisa ser o PostgreSQL (as migrations usam triggers e a extensão `vector`). Coloque no `.env` da raiz do backend:
+O banco de negócio precisa ser o PostgreSQL (as migrations usam triggers e a extensão `vector`). Copie o `.env.example` para `.env` e preencha os dois bancos com os valores do `docker-compose.yml`:
 
 ```bash
 DEFAULT_DB_ENGINE=django.db.backends.postgresql
@@ -80,19 +79,25 @@ DEFAULT_DB_NAME=rag
 DEFAULT_DB_USER=rag
 DEFAULT_DB_PASSWORD=rag
 DEFAULT_DB_HOST=localhost
-DEFAULT_DB_PORT=5432
+DEFAULT_DB_PORT=5434
+
+CREDENCIAIS_DB_NAME=credenciais
+CREDENCIAIS_DB_USER=credenciais
+CREDENCIAIS_DB_PASSWORD=credenciais
+CREDENCIAIS_DB_HOST=localhost
+CREDENCIAIS_DB_PORT=5433
 ```
 
-O banco de credenciais já usa os valores padrão do `docker-compose.yml` (porta 5433). Então:
+O banco de credenciais não tem mais usuário e senha padrão no `settings.py`: sem `CREDENCIAIS_DB_USER` e `CREDENCIAIS_DB_PASSWORD`, os testes não conectam. Então:
 
 ```bash
 pytest tests/integration
 ```
 
-Saída esperada:
+Saída esperada (dezembro de 2026):
 
 ```text
-67 passed in 10.98s
+563 passed in 13m
 ```
 
 O pytest-django cria `test_rag` e `test_credenciais` ao lado dos bancos de desenvolvimento, aplica todas as migrations e apaga os dois no final. Seus dados de desenvolvimento não são tocados.
@@ -118,11 +123,11 @@ npm install
 npm run test:integration
 ```
 
-Saída esperada:
+Saída esperada (dezembro de 2026):
 
 ```text
- Test Files  2 passed (2)
-      Tests  5 passed (5)
+ Test Files  6 passed (6)
+      Tests  32 passed (32)
 ```
 
 Comandos úteis:
@@ -195,6 +200,10 @@ def test_resposta_com_fontes(self, mock_buscar, mock_ia):
     self.assertEqual(registro.quantidade_fontes, 2)
 ```
 
+### Termos de uso nos testes
+
+O `tests/conftest.py` desliga o bloqueio por termos obrigatórios (`TERMOS_EXIGIR_ACEITE = False`) em todos os testes, porque os usuários criados nos testes nunca aceitaram termos. Os testes de termos (`test_termos.py`) ligam o bloqueio de novo.
+
 ## Como funciona no frontend
 
 ### MSW: um backend falso na camada de rede
@@ -222,7 +231,9 @@ afterEach(() => {
 afterAll(() => server.close());
 ```
 
-`onUnhandledRequest: 'error'` faz o teste falhar se o componente chamar uma URL que o teste não esperava.
+Com `onUnhandledRequest: 'error'`, uma requisição sem handler gera um erro do MSW e o `fetch` falha. O teste quebra se o fluxo testado depender dessa chamada; se a chamada for de outra parte da tela, o erro aparece no log. Rode sem `--silent` e confira se não há `[MSW] Error` na saída.
+
+Quando o backend mudar o formato de uma resposta, atualize o handler do MSW no mesmo ciclo: nada confere isso automaticamente.
 
 ### Exemplo: fluxo completo de login
 
@@ -288,17 +299,18 @@ projects: [
 
 ## CI
 
-No GitHub Actions (`.github/workflows/ci.yml`) o job `integration-tests` roda depois do `unit-tests`:
+No GitHub Actions (`.github/workflows/ci.yml`), o job `integration-tests` roda depois do job de testes unitários:
 
 ```text
-lint ──> unit-tests ──> integration-tests
+backend:  lint ──> test ──> integration-tests
+frontend: lint ──> unit-tests ──> integration-tests
 ```
 
-No backend, o job sobe os mesmos dois bancos do `docker-compose.yml` como **services** do GitHub Actions:
+No backend, o job sobe os mesmos dois bancos do `docker-compose.yml` como **services** do GitHub Actions (no CI o banco de negócio fica na porta 5432):
 
 ```yaml
 integration-tests:
-  needs: unit-tests
+  needs: test
   services:
     postgres:
       image: pgvector/pgvector:0.8.6-pg17
@@ -312,27 +324,34 @@ integration-tests:
     DEFAULT_DB_ENGINE: django.db.backends.postgresql
     DEFAULT_DB_NAME: rag
     # ...
+    CREDENCIAIS_DB_USER: credenciais
+    CREDENCIAIS_DB_PASSWORD: credenciais
   steps:
     - run: pip install -r requirements-dev.txt
     - run: pytest tests/integration --cov --cov-report=term
 ```
 
+O job `sonarqube` roda as duas suítes juntas (`pytest tests` no backend, `npm run test:ci` no frontend) e envia a cobertura somada para o SonarQube Cloud: uma linha testada só na integração também conta no Quality Gate.
+
 ## Passo a passo para escrever um teste novo
 
-1. Escolha um fluxo que atravessa camadas (ex.: "admin cadastra usuário e ele consegue logar").
+1. Escolha um critério de aceite que atravessa camadas (ex.: "admin cadastra usuário e ele consegue logar"). Ele entra no plano de testes do PR com o tipo **Integração**.
 2. Crie o arquivo em `tests/integration/`.
 3. **Backend**: herde de `TestCase` (ou `TransactionTestCase` se envolver trigger/migration), declare `databases` se usar os dois bancos e crie os dados no `setUpTestData`/`setUp`. Chame a API pelo `self.client`.
 4. **Frontend**: registre as respostas da API com `server.use(http.<metodo>(url, handler))`, monte a tela e interaja como o usuário. Use `vi.waitFor` para esperar a resposta.
 5. Mocke só o que não dá para rodar no CI (Ollama). Banco, rotas e componentes ficam reais.
 6. Confira o resultado visível (status/JSON, texto na tela) **e** o efeito colateral (linha no banco, token no `localStorage`).
+7. Marque o checklist de integração do template do PR.
 
 ## Problemas comuns
 
 | Sintoma | Causa | Solução |
 |---|---|---|
-| `connection refused` na porta 5432/5433 | Bancos não estão rodando | `docker compose up -d` |
+| `connection refused` na porta 5434/5433 | Bancos não estão rodando | `docker compose up -d` |
+| `fe_sendauth: no password supplied` | `.env` sem usuário/senha de um dos bancos | Preencha `DEFAULT_DB_*` e `CREDENCIAIS_DB_*` |
 | `type "vector" does not exist` ou erro de trigger | Banco de negócio está em SQLite | Configure `DEFAULT_DB_*` no `.env` para o PostgreSQL |
 | `database "test_rag" already exists` | Execução anterior interrompida | Rode com `--create-db` |
+| Erro de tabela ou coluna depois de um `git pull` | Banco de teste reaproveitado sem as migrations novas | Rode com `--create-db` |
 | `Database access not allowed ... 'credenciais_db'` | Faltou declarar o segundo banco | Adicione `databases = {"default", "credenciais_db"}` na classe |
 | `ECONNREFUSED ::1:8000` no frontend | Teste rodando no happy-dom | Coloque o arquivo em `tests/integration/` (projeto com jsdom) |
 | `[MSW] Error: intercepted a request without a matching request handler` | O componente chamou uma URL sem handler | Adicione o `server.use(...)` para essa URL no teste |

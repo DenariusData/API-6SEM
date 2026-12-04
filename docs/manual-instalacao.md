@@ -189,8 +189,9 @@ Como usar cada tela: [Manual de Usuário](manual-usuario.md).
 **Backend** (com o venv ativo e os bancos no ar):
 
 ```powershell
-pytest tests              # suíte completa (integração + unitários), cerca de 5 a 7 minutos
+pytest tests              # suíte completa (integração + unitários), cerca de 13 a 15 minutos
 pytest tests/unit         # só os unitários, rápido
+pytest tests/integration  # só os de integração (precisa dos bancos no Docker)
 ```
 
 Os testes criam um banco próprio e não mexem nos seus dados.
