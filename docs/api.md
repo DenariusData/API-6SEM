@@ -364,7 +364,15 @@ Abre o documento e **registra a visualização no log de acesso** (usuário, doc
 
 Página `n` como **PNG com marca d'água** (nome e e-mail de quem está vendo, data/hora e código do documento). O nome e o e-mail vêm do token, nunca do front, e a marca é montada na hora, sem ser gravada.
 
-**Erros das duas rotas:** `403` sem permissão (existência mínima) ou sem perfil operacional · `404` documento inexistente ou página fora do intervalo · `415` documento que não é PDF.
+#### `GET /api/documents/<id>/paginas/<n>/highlight/?excerpt=<trecho_id>` 🔑
+
+Onde o trecho usado na resposta da IA está na página `n`, para o visualizador destacá-lo (AKA-71). O `trecho_id` vem da fonte em `POST /api/perguntas/`. Cada retângulo está em fração da largura e da altura da página (0 a 1), então vale para qualquer zoom.
+
+**200** `{ "rectangles": [{ "x0": 0.12, "y0": 0.2, "x1": 0.8, "y1": 0.23 }] }` (lista vazia se o trecho não está nessa página)
+
+O trecho precisa ser do próprio documento: trecho de outro documento, inexistente ou com id inválido dá `404`, sem revelar texto.
+
+**Erros das três rotas:** `403` sem permissão (existência mínima) ou sem perfil operacional · `404` documento inexistente, página fora do intervalo ou trecho que não é do documento · `415` documento que não é PDF.
 
 As respostas de visualização vêm com cabeçalhos que impedem cache no navegador.
 
@@ -483,6 +491,7 @@ Colunas: `Data/hora (Brasília)`, `Usuário`, `ID do usuário`, `Ação`, `Entid
 | POST | `/api/documents/<id>/devolver/` | 🛡️ | Devolver documento |
 | GET | `/api/documents/<id>/visualizar/` | 🔑 | Abrir documento (registra visualização) |
 | GET | `/api/documents/<id>/paginas/<n>/` | 🔑 | Página como PNG com marca d'água |
+| GET | `/api/documents/<id>/paginas/<n>/highlight/` | 🔑 | Retângulos do trecho na página, para o destaque |
 | POST | `/api/perguntas/` | 🔑 | Pergunta à IA |
 | GET | `/api/auditoria/logs/` | 🛡️ | Consultar o log de auditoria |
 | GET | `/api/auditoria/logs/exportar/` | 🛡️ | Exportar o log em CSV |
