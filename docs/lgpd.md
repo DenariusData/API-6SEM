@@ -129,14 +129,18 @@ A LGPD (art. 8º, §2º) põe o **ônus da prova** do consentimento no controlad
 |---|---|---|
 | **Hash SHA-256 de cada versão do termo** (título, versão, texto, obrigatório e validade) | `termo.hash_conteudo`, calculado ao cadastrar | Mostra que aquele texto é aquele e não foi alterado. Versão nova, hash novo |
 | **Hash do termo na hora da resposta** | `aceite_termo.hash_termo` | Liga a resposta ao texto exato que o usuário viu |
-| **Hash do conjunto de termos em vigor** | `aceite_termo.hash_documento` | Mostra qual "documento" (todos os termos juntos) estava valendo naquele dia |
+| **Versão do documento** (AKA-120): cada conjunto de termos em vigor vira um registro com **hash próprio**, data de vigência, quem publicou e a lista exata dos termos e versões que o formam | `documento_termos` e `documento_termos_item` | Mostra qual documento inteiro estava valendo naquele dia, com o que tinha dentro |
+| **Documento que o usuário viu** | `aceite_termo.documento` e `aceite_termo.hash_documento` | Liga cada resposta à versão do documento exibida na tela |
 | **Lote da resposta** | `aceite_termo.lote_id` | Junta o que o usuário respondeu na mesma tela: aceitou A e B, recusou C |
 | Usuário (só o uuid), aceitou ou recusou, data | `aceite_termo` | A resposta em si |
 
 - **Só inclusão, no banco.** Um trigger recusa alterar ou apagar uma resposta, e outro recusa alterar o conteúdo de um termo (título, versão, texto, obrigatório, validade, hash) ou apagá-lo. Vale para o ORM, o admin e SQL direto. Só dá para desativar o termo, o que acontece quando sai versão nova.
 - **Termo novo, hash novo, resposta nova.** Quando o administrador publica uma versão, o hash muda e todos precisam responder de novo; as respostas antigas ficam com o hash antigo.
-- **Comprovante.** O administrador consulta `GET /api/termos/comprovante/?usuario_id=<uuid>` e recebe, em ordem de data, cada resposta com o termo, a versão, os hashes, o lote, se é a vigente e se o termo **ainda bate com o hash** (`integro`).
-- **Conferência.** `python manage.py verificar_termos` recalcula o hash de todos os termos e confere o de cada resposta. Sai com erro se achar qualquer diferença, então pode ser agendado.
+- **Versão nova do documento.** Quando o administrador publica uma versão de qualquer parte, o conjunto em vigor muda e o sistema grava uma **versão nova do documento**, com hash novo. O mesmo conjunto nunca gera duas versões. As versões aparecem em *Admin › Termos › Versões do documento* (`GET /api/termos/documentos/`).
+- **Comprovante.** O administrador consulta `GET /api/termos/comprovante/?usuario_id=<uuid>` e recebe, em ordem de data, cada resposta com o termo, a versão, os hashes, o lote, **a versão do documento** (id, hash, data de vigência e termos), se é a vigente e se o termo **ainda bate com o hash** (`integro`).
+- **Conferência.** `python manage.py verificar_termos` recalcula o hash de todos os termos e de **cada versão do documento** (a partir dos termos que a formam) e confere cada resposta com o termo e o documento dela. Sai com erro se achar qualquer diferença, então pode ser agendado.
+
+**Como fica a prova** (o exemplo do e-mail): "no dia 10/12, diante do documento de hash `9f3a…` (versão #4: Termo de Uso v3, Aviso de Privacidade v2, Comunicações por e-mail v1), o usuário `uuid` aceitou o Termo e o Aviso e **recusou** Comunicações por e-mail". Tudo isso sai do comprovante e é conferido pelo `verificar_termos`; o banco não deixa alterar nenhuma das peças.
 
 Não há IP nem navegador na resposta: o IP é dado pessoal e foi retirado do log por decisão de 11/11 (Seção 7). A prova é o uuid, a data, a resposta e o hash.
 
@@ -178,6 +182,7 @@ Registro dos procedimentos que **retiraram ou impediram** dados pessoais na base
 | 30/11/2026 | tela e CSV de Auditoria | Nome do usuário | A consulta do log deixou de buscar o nome no banco de credenciais: mostra só o uuid | Auditoria sem dado pessoal, pedido do professor | AKA-116 |
 | 30/11/2026 | `credenciais_db` restaurado de backup | Contas já excluídas | Tabela `exclusao_titular` (só o uuid), trigger e função no próprio banco apagam de novo quem voltou com o backup; o comando `reaplicar_exclusoes` refaz a limpeza do banco de negócio | A exclusão não pode ser desfeita por um backup | AKA-119, migration `credenciais/0004_exclusao_titular` |
 | 03/12/2026 | `default.termo`, `default.aceite_termo` | Conteúdo dos termos e respostas | Hash SHA-256 de cada versão do termo e de cada resposta; triggers recusam alterar ou apagar. A resposta guarda só o uuid, sem IP | Provar o consentimento sem ampliar o dado pessoal (art. 8º, §2º) | AKA-109, migrations `core_api/0019` e `0020` |
+| 04/12/2026 | `default.documento_termos`, `default.documento_termos_item` | Versões do documento de termos | Cada conjunto de termos em vigor gravado com hash próprio e os termos que o formam; cada resposta aponta para o documento que o usuário viu; triggers recusam alterar ou apagar | Um hash por documento, pedido do professor (art. 8º, §2º) | AKA-120, migrations `core_api/0021` e `0022` |
 
 Os usuários de demonstração (`seed_usuarios_demo`) são **fictícios**: nenhum dado pessoal real é usado em desenvolvimento, testes ou apresentação.
 
@@ -232,7 +237,7 @@ O que o projeto **não** entrega hoje, para que fique claro na avaliação:
 |---|---|
 | **Restaurar sem pular a tabela de exclusões** | Se os dois bancos forem restaurados sobre bancos existentes sem o `-L`, a tabela e o log voltam ao mesmo ponto antigo e perdem as exclusões recentes. O procedimento do README manda sempre pular a tabela |
 | **Retenção dos backups** | Os arquivos de backup antigos continuam guardando o dado do titular enquanto existirem: o sistema impede que ele volte ao ar, mas não apaga a cópia do arquivo. Falta definir o prazo de retenção dos backups |
-| **Prova de consentimento: limites** | O trigger não vale contra quem é dono das tabelas ou superusuário do banco (o usuário da aplicação não deve ser dono), e o `TRUNCATE` não é bloqueado. As respostas anteriores à AKA-109 têm o hash do termo, mas **não** o do conjunto em vigor. Não há IP nem navegador na resposta, de propósito |
+| **Prova de consentimento: limites** | O trigger não vale contra quem é dono das tabelas ou superusuário do banco (o usuário da aplicação não deve ser dono), e o `TRUNCATE` não é bloqueado. As respostas anteriores à AKA-109 têm o hash do termo, mas **não** o do conjunto em vigor, e por isso ficam sem versão do documento; as gravadas entre a AKA-109 e a AKA-120 foram ligadas ao documento só quando o hash remontado pela data bateu com o gravado. Não há IP nem navegador na resposta, de propósito |
 | **Respostas depois da exclusão da conta** | `aceite_termo` guarda só o uuid e continua existindo depois que a conta é excluída, como prova (art. 16 da LGPD). Se isso basta como base legal, é ponto para o professor ou o jurídico confirmar |
 | **Prazo de arrependimento na exclusão** | Opção B da [Seção 8](#8-exclusão-backup-e-retorno-do-titular), a decidir com o professor |
 | **Token após a exclusão** | Um token já emitido para a conta excluída vale até expirar; as rotas respondem 404 e o login deixa de funcionar na hora |
