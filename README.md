@@ -180,7 +180,7 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 > Who checks: the PO writes the acceptance criteria in refinement and the team checks the DoR at Sprint Planning ([Task Flow](#task-flow), steps 1 and 2).
 
 - User story written as "As [role], I want [action], so that [benefit]", with clear and testable acceptance criteria
-- Each acceptance criterion is objective enough to become at least one automated test (no "works well" or "is fast" without a number)
+- Each acceptance criterion is objective (no "works well" or "is fast" without a number)
 - Applicable Product Decisions (business rules) identified and linked
 - Wireframe attached, when the story involves a user-facing interface
 - Known technical dependencies identified (other stories or decisions involved)
@@ -193,10 +193,10 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🏆 DoD — Definition of Done
 
-> Who checks: the developer ticks it in the PR before asking for review, the reviewer verifies it in the review and the PO closes it with the acceptance ([Task Flow](#task-flow), steps 5 to 9).
+> Who checks: the developer ticks it in the PR before asking for review, the reviewer verifies it in the review and the PO closes it with the acceptance ([Task Flow](#task-flow), steps 5 to 10).
 
 - Code implemented and merged into `develop` via an approved Pull Request (minimum 1 reviewer)
-- Unit tests written following the [Unit Test Model](#tests): the PR test plan covers every acceptance criterion and the test checklist is ticked
+- Unit tests written following the [unit test rules](#tests): every line and condition with logic that SonarQube Cloud reports as uncovered on the PR's new code has a test
 - CI passing (lint, unit tests, integration tests, build), no open conflicts
 - SonarQube Cloud Quality Gate green on the PR
 - Acceptance criteria validated by the Product Owner
@@ -212,28 +212,30 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🧭 Task Flow: who does what, and when
 
-The path of every task, from the card to Done. The **DoR** is checked in step 2, the **test plan** is written in step 3 and the **DoD** is complete in step 9.
+The path of every task, from the card to Done. The **DoR** is checked in step 2, **SonarQube Cloud shows what still needs a test** in step 6 (the test steps alone are in the [unit test flow](#tests)) and the **DoD** is complete in step 10.
 
 | # | Moment | Who | What | Where |
 |---|---|---|---|---|
 | 1 | Refinement, before the Sprint | **PO** | Writes the story and **objective acceptance criteria** (one per rule, no "works well" or "is fast" without a number) and adds the requirement label (RF, RNF or D) | Jira card |
-| 2 | Sprint Planning | **Team** (developers and PO) | Checks the **DoR**: testable criteria, requirement linked, estimated, no blocker. A criterion that cannot become a test sends the card back to the PO | Planning |
-| 3 | The developer takes the card, before coding | **Task developer** | Creates the branch and opens the PR as **Draft** with the **test plan**: each criterion → function or component → test | PR (Draft) |
-| 4 | While coding | **Developer** | Writes each test together with the code it checks (bug fix: the failing test first) and runs `pytest tests/unit` or `npm run test:unit`; when the change touches the database, a route or a screen, also `pytest tests/integration` or `npm run test:integration` | Branch |
-| 5 | Before asking for review | **Developer** | Completes the test plan, ticks the **test checklist** and, when a criterion crosses layers, the **integration test checklist**, makes sure each new test was seen failing once and marks the PR as ready for review | PR |
-| 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build; coverage and Quality Gate (80% on new code). The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
-| 7 | Review | **Reviewer** (another team member) | Compares the test plan with the card's criteria and checks that the checklist is true: **Request changes** if anything is missing, approval if it is complete | PR |
-| 8 | Merge | **Developer** | **Squash and merge** with CI green, 1 approval and Quality Gate green | PR |
-| 9 | Acceptance | **PO** | Validates the acceptance criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
-| 10 | After the merge | **Whoever finds a weak test** | Opens a `test` card linked to the original card and assigned to its author, with priority in the next Sprint; never fixes it hidden inside an unrelated feature | Jira |
+| 2 | Sprint Planning | **Team** (developers and PO) | Checks the **DoR**: objective criteria, requirement linked, estimated, no blocker. Also picks the legacy files to cover in the Sprint from the SonarQube Cloud list (step 12) | Planning |
+| 3 | The developer takes the card | **Task developer** | Creates the branch from `develop` | Branch |
+| 4 | While coding | **Developer** | Writes each test together with the unit it checks (bug fix: the failing test first) and runs the coverage locally to see which changed lines have no test yet: `pytest tests/unit --cov --cov-report=term-missing` or `npm run test:coverage` | Branch |
+| 5 | Opening the PR | **Developer** | Opens the PR to `develop` and fills the PR template | PR |
+| 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build. SonarQube Cloud analyses the PR and lists the **uncovered lines and conditions on new code**; the Quality Gate needs at least 80% coverage on new code. The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
+| 7 | After each analysis | **Developer** | Opens the PR analysis in SonarQube Cloud, writes a test for each uncovered line or condition that has logic and pushes again, until the Quality Gate is green. A line left uncovered on purpose (no logic) is explained in a PR comment | SonarQube Cloud, branch |
+| 8 | Review | **Reviewer** (another team member) | Reads the tests and the SonarQube Cloud analysis of the PR, and checks that each rule of the card has at least one test (unit or integration): **Request changes** if the Quality Gate is red, if a line with logic is uncovered with no explanation, if a rule of the card has no test or if a test breaks the [test rules](#test-rules); approval otherwise | PR |
+| 9 | Merge | **Developer** | **Squash and merge** with CI green, 1 approval and Quality Gate green | PR |
+| 10 | Acceptance | **PO** | Validates the acceptance criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
+| 11 | After the merge | **Whoever finds a weak test** | Opens a `test` card linked to the original card and assigned to its author, with priority in the next Sprint; never fixes it hidden inside an unrelated feature | Jira |
+| 12 | Every Sprint | **Team** | Opens `test` cards for the files with the most uncovered lines and the highest complexity in SonarQube Cloud ([backend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-BACKEND&metric=uncovered_lines&view=list), [frontend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-FRONTEND&metric=uncovered_lines&view=list)), so the coverage of old code also grows | SonarQube Cloud, Jira |
 
 | Role | Steps | In one line |
 |---|---|---|
-| PO | 1, 9 | Writes testable criteria and accepts the delivery |
-| Team | 2 | Lets into the Sprint only cards that meet the DoR |
-| Developer | 3, 4, 5, 8 | Plans the tests before coding, writes code and tests together, ticks the checklist |
-| Reviewer | 7 | The gate: no approval without a complete test plan and checklist |
-| CI and SonarQube Cloud | 6 | Check every push automatically |
+| PO | 1, 10 | Writes objective criteria and accepts the delivery |
+| Team | 2, 12 | Lets into the Sprint only cards that meet the DoR and plans the coverage of old code |
+| Developer | 3, 4, 5, 7, 9 | Writes code and tests together and closes the gaps SonarQube Cloud shows |
+| Reviewer | 8 | The gate: no approval with the Quality Gate red, a weak test or a rule of the card with no test |
+| CI and SonarQube Cloud | 6 | Check every push and say what is still untested |
 
 → [Back to top](#denarius-data)
 
@@ -243,55 +245,95 @@ The path of every task, from the card to Done. The **DoR** is checked in step 2,
 
 # 🧪 Tests
 
-Every task that changes behavior follows the **Unit Test Model** below. Before any code is written, it answers four questions: **what the unit is, what must be tested, when, and who checks it**. A test that does not follow the model is not accepted in review.
+Every task that changes behavior follows the unit test rules below. They answer **who writes the tests, when, which units are tested, how a failure reaches the developer, where the results are kept and who guarantees the good practices**.
 
 | Guide | Backend | Frontend |
 |-------|---------|----------|
 | [Unit tests: step by step](docs/testes/testes-unitarios.md) | `pytest tests/unit` | `npm run test:unit` |
 | [Integration tests](docs/testes/testes-integracao.md) | `pytest tests/integration` | `npm run test:integration` |
 
-## 📌 The model in one table
+## 👥 Responsibilities and good practices
 
-| Question | Rule |
-|---|---|
-| **What is the unit?** | Backend: one Python **function** (or method) that holds a business rule. Frontend: one **Vue component**, or one function in `src/utils`. |
-| **What is tested?** | Every rule that the card's acceptance criteria create or change: each path (`if`/`else`), each handled error, each role and each limit value. |
-| **When is it written?** | The test plan before coding; the tests together with the code, in the same branch and PR. A bug fix starts with a failing test. |
-| **When does it run?** | Locally before every push, and by CI on every PR and every push to `develop` and `main`. |
-| **Who writes, who checks?** | The task's developer writes. The reviewer checks the test plan and the checklist, and does not approve without them. |
-| **Where does it live?** | `tests/unit/` in each repository, one test file per tested file. |
-| **When is it done?** | Test plan complete in the PR, checklist ticked, CI green and SonarQube Cloud Quality Gate green (at least 80% coverage on new code). |
+- **Who writes the unit tests:** the developer of the task. Whoever writes or changes a unit with logic writes its tests, because they know the rule.
+- **When the tests are written:** in the same branch and Pull Request as the code, before asking for review. A bug fix starts with a test that fails before the fix.
+- **Which units are tested (backend):** the functions that hold logic, in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py`. Details in [Which units are tested](#which-units).
+- **Which units are tested (frontend):** the components that call the API or receive user input, and the functions in `src/utils/`, `src/composables/` and `src/services/`. Details in [Which units are tested](#which-units).
+- **How the developer knows what is still untested:** SonarQube Cloud analyses every Pull Request and lists the lines and conditions of the new code that no test runs. That list is what is left to test. See [Reading SonarQube Cloud](#sonar-what-to-test).
+- **How the developer is told that a test failed in the PR:** the CI check turns red on the Pull Request and GitHub notifies whoever opened it. The reviewer does not approve a Pull Request with a red check.
+- **Where the test results are kept:** in SonarQube Cloud, which keeps the history of results and coverage of every analysis ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
+- **Who fixes a broken test:** whoever changed the code that broke it updates the test in the same Pull Request. Whoever finds a broken or weak test on `develop` opens a `test` card for it.
+- **Who guarantees the good practices:** the reviewer on every Pull Request, with the [rules of a good test](#test-rules), and the team at every Sprint Planning, when it picks from SonarQube Cloud the old files that will get tests.
 
-## 🔁 From requirement to test
+## 🔁 Unit test flow
 
 ```mermaid
 flowchart LR
-    A[Requirement<br/>aligned by the PO with the client] --> B[Jira card<br/>RF/RNF/D label + acceptance criteria]
-    B --> C[Test plan<br/>criterion → unit → test]
-    C --> D[Code + unit tests<br/>same branch]
-    D --> E[Pull Request<br/>template filled]
-    E --> F[Review<br/>checklist]
-    E --> G[CI<br/>lint, unit, integration, build]
-    G --> H[SonarQube Cloud<br/>coverage and history]
-    F --> I[Merge into develop]
-    H --> I
+    A[Code + unit tests<br/>same branch] --> B[Pull Request<br/>template filled]
+    B --> C[CI<br/>lint, unit, integration, build]
+    C --> D[SonarQube Cloud<br/>uncovered lines and conditions<br/>on new code]
+    D -->|gap with logic| A
+    D -->|Quality Gate green| E[Review<br/>tests read by another person]
+    E -->|weak test| A
+    E --> F[Merge into develop]
 ```
 
-## 1. 🧩 Definition of unit
+| # | Step | Who | Done when |
+|---|---|---|---|
+| 1 | Write the code and the tests of the units with logic that it creates or changes | Developer | `pytest tests/unit` or `npm run test:unit` is green locally |
+| 2 | Open the Pull Request and fill the PR template | Developer | PR open to `develop` |
+| 3 | CI runs lint, unit tests, integration tests and build, and sends results and coverage to SonarQube Cloud | Automatic | All checks finished |
+| 4 | Open the SonarQube Cloud analysis of the PR and write a test for each uncovered line or condition that has logic | Developer | Quality Gate green: at least 80% coverage on new code |
+| 5 | Read the tests: they follow the [rules of a good test](#test-rules) and each rule of the card has at least one test, unit or integration | Reviewer | Approval, or **Request changes** |
+| 6 | Squash and merge | Developer | CI green, Quality Gate green and 1 approval |
+| 7 | At Sprint Planning, turn the old files with the most uncovered lines and the highest complexity in SonarQube Cloud into `test` cards | Team | Cards in the Sprint |
 
-The unit is **the smallest piece of code that implements a rule and can run alone**.
+The same steps are in the full [Task Flow](#task-flow), with the DoR and DoD checks.
+
+<span id="which-units"></span>
+
+## 1. 🧩 Which units are tested
+
+The unit is **the smallest piece of code that implements a rule and can run alone**: one Python function or method in the backend, one Vue component or one function in the frontend. The developer finds the units that need a test with three signs. A unit gets a unit test only when it passes **both** sign 1 and sign 2; sign 3 catches what was missed. It is not every function and every component.
+
+**Sign 1: where the file is**
+
+| | Unit tested | Not unit tested |
+|---|---|---|
+| **Backend** | Functions in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py` | Views and routes with the database (integration test), models, migrations, settings |
+| **Frontend** | Components that call the API or receive user input; functions in `src/utils/`, `src/composables/` and `src/services/` | Components that only receive props and show them, with no condition; layout-only components; CSS |
+
+**Sign 2: what the code does**
+
+The function or component needs a test when it does at least one of these:
+
+- **decides** something (`if`/`else`, early `return`)
+- **calculates or transforms** a value
+- **validates** an input
+- **checks a permission** or a role
+- **handles an error** and gives the user a different answer
+
+Code that only passes data along does not: a constant, a plain getter, a direct ORM call with no condition, a component that only shows its props.
+
+**Sign 3: what SonarQube Cloud shows**
+
+After the push, the analysis of the PR lists the lines and conditions of the new code that no test runs: it catches what the first two signs missed. See [Reading SonarQube Cloud](#sonar-what-to-test).
+
+**What each unit test covers**
+
+| # | What | Example in the code |
+|---|---|---|
+| 1 | Each path of the rule (`if`/`else`, early `return`) | Token valid, expired or signed with another key: `test_jwt_auth.py` |
+| 2 | Each handled error and what the user gets | Ollama down becomes `ErroIA`: `test_ollama_fora_do_ar_vira_erro_ia` |
+| 3 | Each difference between roles | `test_require_role_so_libera_papel_permitido` |
+| 4 | Limit values: empty, minimum, maximum, maximum + 1 | `test_texto_corta_no_limite` |
+| 5 | Every bug fix: a regression test that fails before the fix | The test is written first and committed with the fix |
+
+**How the unit is isolated**
 
 | | Backend (Django + pytest) | Frontend (Vue 3 + Vitest) |
 |---|---|---|
-| **Unit** | A function or method: services, utils, decorators, middleware, database router | A component mounted alone, or a function in `src/utils` |
-| **How it is isolated** | Called directly; database, Ollama, HTTP and files are replaced with `unittest.mock.patch` | Mounted with `mount()` (Vue Test Utils) in happy-dom; `fetch` is replaced with `vi.stubGlobal` |
+| **How** | Called directly; database, Ollama, HTTP and files are replaced with `unittest.mock.patch` | Mounted with `mount()` (Vue Test Utils) in happy-dom; `fetch` is replaced with `vi.stubGlobal` |
 | **Example** | `titulo_de_secao` in `core_api/services/rag/secoes.py` → `tests/unit/test_secoes.py` | `MeusDados.vue` in `src/components/dashboard/` → `tests/unit/MeusDados.spec.js` |
-
-- **A service is a layer, not a unit.** `core_api/services/` groups the business functions; each function inside it is a unit.
-- **An acceptance criterion is not a unit.** The criterion says *what* must hold; the developer finds *which* function or component implements it and tests that unit.
-- **Not a unit** (it gets an integration test): an endpoint with the database, a screen talking to the API, several services working together.
-
-Every unit test is isolated:
 
 - **No database**: pytest-django refuses database access in a test that does not ask for it
 - **No network**: no Ollama, no backend, no internet; every external call is a mock
@@ -299,53 +341,19 @@ Every unit test is isolated:
 - **No order between tests**: each test prepares its own data
 - **No Docker**: the whole unit suite runs on a clean machine in seconds
 
-## 2. 🎯 What is tested
-
-**Must be tested** in the task's own PR:
-
-| # | What | Example in the code |
-|---|---|---|
-| 1 | Each acceptance criterion implemented by a unit, with at least one test | AKA-26 "Filtro aplicado na recuperação": `test_a_busca_recebe_o_usuario_que_perguntou` |
-| 2 | Each path of the rule (`if`/`else`, early `return`) | Token valid, expired or signed with another key: `test_jwt_auth.py` |
-| 3 | Each handled error and what the user gets | Ollama down becomes `ErroIA`: `test_ollama_fora_do_ar_vira_erro_ia` |
-| 4 | Each difference between roles | `test_require_role_so_libera_papel_permitido` |
-| 5 | Limit values: empty, minimum, maximum, maximum + 1 | `test_texto_corta_no_limite` |
-| 6 | Every bug fix: a regression test that fails before the fix | The test is written first and committed with the fix |
-
-**Not unit tested:**
-
-- Framework and library code: Django ORM, URL routing, Vue reactivity, third-party packages
-- CSS, layout and visual details
-- Settings, constants, getters and migrations with no logic
-- Behavior that only exists with the database or the real API: it gets an integration test in the same PR
-
 **Unit or integration?**
 
-| The criterion depends on... | Test |
+| The behavior depends on... | Test |
 |---|---|
 | The logic of one function or component | Unit (`tests/unit`) |
 | The database, a real HTTP request, or several modules wired together | Integration (`tests/integration`) |
 | A screen and the API answer together | Frontend integration (`tests/integration`, with MSW) |
 
-A criterion can need both: the rule in a unit test, the wiring in an integration test.
+A behavior can need both: the rule in a unit test, the wiring in an integration test.
 
-## 3. ⏱️ When it is tested
+## 2. 📝 How to write a test
 
-The test steps below are part of the full [Task Flow](#task-flow), which also shows the DoR and DoD checks.
-
-| Moment | What happens | Who |
-|---|---|---|
-| Refinement and Planning ([DoR](#dor)) | The PO writes objective acceptance criteria and the team checks them at Planning; a card without them does not start | PO, team |
-| Before coding | The **test plan** is written in the PR (opened as Draft): each criterion → unit → test | Developer |
-| While coding | Each test is written together with the code it checks; for a bug, the failing test comes first | Developer |
-| Before pushing | `pytest tests/unit` or `npm run test:unit` is green; each new test was seen failing once | Developer |
-| Every PR and push to `develop`/`main` | CI runs lint, unit tests, integration tests and build; SonarQube Cloud measures coverage | CI |
-| Review | The test plan matches the card and the checklist is true; otherwise **Request changes** | Reviewer |
-| After the merge | The tests run on every later PR, so whoever breaks a rule finds out in their own PR | CI |
-
-## 4. 📝 The model
-
-### 4.1 Names and places
+### 2.1 Names and places
 
 | | Backend | Frontend |
 |---|---|---|
@@ -358,7 +366,7 @@ The test steps below are part of the full [Task Flow](#task-flow), which also sh
 - No `if` or loops inside a test: repeated cases use `pytest.mark.parametrize` or `it.each`
 - Every test ends with an `assert`/`expect` on the result, not only "it ran without error"
 
-### 4.2 Backend template
+### 2.2 Backend template
 
 ```python
 # tests/unit/test_<file>.py
@@ -385,7 +393,7 @@ def test_<situation>_<expected_result>():
     dependency.assert_called_once_with(<expected_arguments>)
 ```
 
-### 4.3 Frontend template
+### 2.3 Frontend template
 
 ```js
 // tests/unit/<Component>.spec.js
@@ -421,33 +429,39 @@ describe('<Component>', () => {
 });
 ```
 
-### 4.4 Test plan (in the PR template)
+<span id="test-rules"></span>
 
-The PR template of both repositories has this table, one line per acceptance criterion. It is written before coding and completed before asking for review.
+### 2.4 Rules of a good test (the author follows, the reviewer verifies)
 
-| Acceptance criterion | Unit (file → function/component) | Test (file → name) | Type |
-|---|---|---|---|
-| "Filtro aplicado na recuperação, não na exibição" (AKA-26) | `core_api/services/rag/pergunta.py` → `responder_pergunta` | `tests/unit/test_pergunta_service.py` → `test_a_busca_recebe_o_usuario_que_perguntou` | Unit |
-| "Mesma pergunta com dois perfis retorna fontes diferentes" (AKA-26) | search + database + permissions | `tests/integration/test_permissao_busca.py` → `test_mesma_pergunta_dois_perfis_fontes_diferentes` | Integration |
+SonarQube Cloud only knows that a line ran. Whether the test is good is checked by a person, with these rules:
 
-### 4.5 Test checklist (the author ticks, the reviewer verifies)
+- The inputs would make the test fail if the rule were wrong: a sum tested only with `0 + 0` passes even if the code subtracts, so it is not enough. Use values that tell the right result from a wrong one, plus the limit values
+- Every path and handled error of the changed units has a test
+- Each rule of the card has at least one test, unit or integration. The reviewer checks it while reading the PR; no table is filled
+- Unit tests touch no database, network or real clock: external dependencies are mocked
+- Each test checks one behavior, follows Arrange/Act/Assert and its name states the expected result
+- Each new test was seen failing once (by breaking the expected value or the code)
 
-- [ ] Every acceptance criterion is in the test plan with at least one test
-- [ ] Every path and handled error of the changed units has a test
-- [ ] Unit tests touch no database, network or real clock: external dependencies are mocked
-- [ ] Each test checks one behavior, follows Arrange/Act/Assert and its name states the expected result
-- [ ] Each new test was seen failing once (by breaking the expected value or the code)
-- [ ] `pytest tests/unit` / `npm run test:unit` pass locally
-- [ ] Bug fix: a regression test that failed before the fix is included
+**Refused in review** (Request changes): Quality Gate red, a new line with logic uncovered and not explained, a rule of the card with no test, a unit test that uses the database or the network, a test with a weak input or with no meaningful `assert`.
 
-### 4.6 Responsibility
+<span id="sonar-what-to-test"></span>
 
-- **Author:** owns the tests of the code they change and writes the test plan. The test is part of the task, not a later task.
-- **Reviewer:** approves only when the test plan covers every criterion and the checklist is true. Approving means agreeing that the tests are adequate.
-- **Refused in review** (Request changes): a criterion without a test, no test plan, a unit test that uses the database or the network, a test with no meaningful `assert`.
-- **Weak test found after the merge:** whoever finds it opens a `test` card linked to the original card and assigned to the original author, with priority in the next Sprint. If it blocks their own task, they fix it in a separate `test:` PR reviewed by the original author, never mixed into an unrelated feature.
+## 3. 🔎 Reading SonarQube Cloud
 
-## 5. 🗺️ Unit test map
+| | Where | What to do |
+|---|---|---|
+| **New code (every PR)** | The SonarQube Cloud check on the PR → *Coverage on New Code* → uncovered lines and conditions, file by file | A test for each uncovered line or condition with logic, in the same PR, until the Quality Gate is green |
+| **Old code (every Sprint)** | Measures → Coverage → *Uncovered Lines*, as a list: [backend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-BACKEND&metric=uncovered_lines&view=list), [frontend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-FRONTEND&metric=uncovered_lines&view=list) | The files with the most uncovered lines and the highest complexity become `test` cards at Planning |
+
+- **Uncovered line** (red in the file view): no test runs it. If it holds a rule, it needs a test
+- **Uncovered condition** (yellow): the line runs, but one side of the `if`/`else` never does. The missing test is the other side
+- **Complexity**: with the same number of uncovered lines, the file with the higher complexity comes first, because it has more paths to break
+- **No logic** (constant, re-export, plain getter): no test is written only to turn the line green; the author says so in a PR comment
+- **Code that the test suites cannot run** (deploy, stress and git hook scripts, Django project settings) is excluded from coverage in each repository's `sonar-project.properties`, so the list shows only application code
+
+The same information is available before the push: `pytest tests/unit --cov --cov-report=term-missing` prints the uncovered lines of each backend file, and `npm run test:coverage` writes `coverage/index.html` on the frontend.
+
+## 4. 🗺️ Unit test map
 
 **Backend**: 8 files, 62 test functions (parametrized ones run more cases).
 
@@ -478,7 +492,7 @@ The PR template of both repositories has this table, one line per acceptance cri
 
 Every frontend test file is named after the tested file since [API-6SEM-FRONTEND#53](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/53), which renamed `UploadSugestaoTipo.spec.js` and split `ajustesAka107.spec.js`.
 
-## 6. ▶️ How to run
+## 5. ▶️ How to run
 
 | | Backend (`API-6SEM-BACKEND`) | Frontend (`API-6SEM-FRONTEND`) |
 |---|---|---|
@@ -487,7 +501,7 @@ Every frontend test file is named after the tested file since [API-6SEM-FRONTEND
 | By name | `pytest tests/unit -k expirado` | `npx vitest run tests/unit -t "senha"` |
 | Coverage | `pytest tests/unit --cov --cov-report=term-missing` | `npm run test:coverage` |
 
-## 7. ⚙️ CI and quality gate
+## 6. ⚙️ CI and quality gate
 
 | | Backend | Frontend |
 |---|---|---|
@@ -520,7 +534,7 @@ The path of a criterion that needs an integration test, from the card to the VM.
 |---|---|---|---|---|
 | 1 | Refinement, before the Sprint | **PO** and **team** | 🔗 Mark the criteria that cross layers (database, route, permission, screen + API): they will need an integration test | Jira card |
 | 2 | Sprint Planning | **Team** | Checks the **DoR**. 🔗 For those criteria, the **data model** is available and the **route contract** (endpoint, status codes and response body) is defined | Planning |
-| 3 | The developer takes the card, before coding | **Task developer** | Writes the test plan in the Draft PR. 🔗 Each criterion that crosses layers gets a line of type **Integration**, pointing to the route or the screen | PR (Draft) |
+| 3 | The developer takes the card, before coding | **Task developer** | 🔗 Finds each behavior that crosses layers (route, database, permission, screen with the API): each one gets an integration test | Branch |
 | 4 | Before writing the test | **Developer** | 🔗 Prepares the environment: Docker with both PostgreSQL databases and `.env`; on the frontend, the MSW handler with the response from the route contract | Developer machine |
 | 5 | While coding | **Developer** | Writes each integration test together with the code: data created in the test database, a real request, checks on status, database and side effects. Only Ollama is mocked | Branch |
 | 6 | Before pushing | **Developer** | 🔗 Runs `pytest tests/integration` or `npm run test:integration` whenever the change touches the database, a route or a screen | Developer machine |
@@ -545,12 +559,12 @@ The path of a criterion that needs an integration test, from the card to the VM.
 | **What is real, what is mocked?** | Backend: everything is real except Ollama. Frontend: the screen is real; the API is answered by MSW. |
 | **What is tested?** | Every acceptance criterion that depends on the database, a real request, permissions or a screen with the API: the happy path, each error the user sees, each role rule and each side effect. |
 | **What must exist first?** | The data model and the route contract (endpoint, status codes, response body). |
-| **When is it written?** | The integration lines of the test plan before coding; the tests together with the code, in the same branch and PR. |
+| **When is it written?** | Together with the code, in the same branch and PR. |
 | **When does it run?** | Locally before pushing whenever the database, a route or a screen changes, and by CI on every PR and every push to `develop` and `main`, **after** the unit tests. |
 | **Where does it run?** | Backend: Docker with both PostgreSQL databases; Django creates `test_rag` and `test_credenciais` and drops them at the end. Frontend: `jsdom` with MSW; the backend does not need to run. |
 | **Who writes, who checks?** | The task's developer writes. The reviewer checks that every criterion that crosses layers is covered. |
 | **Where does it live?** | `tests/integration/` in each repository, one file per feature or flow. |
-| **When is it done?** | Integration lines of the test plan complete, checklist ticked, `integration-tests` green in CI. |
+| **When is it done?** | Every flow that crosses layers has an integration test and `integration-tests` is green in CI. |
 
 ## 🔁 From requirement to integration test
 
@@ -558,8 +572,7 @@ The path of a criterion that needs an integration test, from the card to the VM.
 flowchart LR
     A[Requirement<br/>aligned by the PO with the client] --> B[Jira card<br/>criteria that cross layers marked]
     B --> C[DoR<br/>data model + route contract]
-    C --> D[Test plan<br/>criterion → flow → test]
-    D --> E[Environment<br/>PostgreSQL + migrations / MSW]
+    C --> E[Environment<br/>PostgreSQL + migrations / MSW]
     E --> F[Code + integration tests<br/>same branch]
     F --> G[Pull Request<br/>template filled]
     G --> H[CI<br/>unit first, then integration with PostgreSQL]
@@ -615,7 +628,7 @@ Every integration test is independent:
 
 **Unit or integration?**
 
-| The criterion depends on... | Test |
+| The behavior depends on... | Test |
 |---|---|
 | The logic of one function or component | Unit (`tests/unit`) |
 | The database, a real HTTP request, or several modules wired together | Integration (`tests/integration`) |
@@ -629,7 +642,6 @@ The steps below are part of the [Integration Test Flow](#integration-tests) and 
 |---|---|---|
 | Refinement | The criteria that cross layers are marked on the card | PO, team |
 | Planning ([DoR](#dor)) | Data model available and route contract defined for those criteria; otherwise the card does not start | Team |
-| Before coding | The test plan gets one **Integration** line for each criterion that crosses layers | Developer |
 | Before the first test | Environment ready: Docker with both databases and `.env` (backend); MSW handler with the contract's response (frontend) | Developer |
 | While coding | Each integration test is written together with the route or screen it checks | Developer |
 | Before pushing | `pytest tests/integration` or `npm run test:integration` is green whenever the database, a route or a screen changed | Developer |
@@ -719,29 +731,29 @@ describe('<flow>', () => {
 });
 ```
 
-### 4.4 Test plan (in the PR template)
+### 4.4 Unit and integration in the same PR
 
-The same table of the [unit test model](#tests), with one line of type **Integration** for each criterion that crosses layers. Example from [API-6SEM-BACKEND#69](https://github.com/DenariusData/API-6SEM-BACKEND/pull/69) (AKA-71):
+A PR usually has both kinds. Example from [API-6SEM-BACKEND#69](https://github.com/DenariusData/API-6SEM-BACKEND/pull/69) (AKA-71):
 
-| Acceptance criterion | Unit (file → function/component) | Test (file → name) | Type |
+| Behavior | Unit or flow | Test (file → name) | Type |
 |---|---|---|---|
-| "Trecho destacado no documento" | `core_api/services/excerpt_highlight.py` → `excerpt_rectangles` | `tests/unit/test_excerpt_highlight.py` → `test_each_excerpt_line_found_on_the_page_gets_a_rectangle` | Unit |
-| "Respeita a permissão do usuário" | `core_api/views/visualizacao_views.py` → `excerpt_highlight_view` (route + permission + database) | `tests/integration/test_visualizacao.py` → `test_highlight_without_permission_is_403` | Integration |
+| Excerpt highlighted in the document | `core_api/services/excerpt_highlight.py` → `excerpt_rectangles` | `tests/unit/test_excerpt_highlight.py` → `test_each_excerpt_line_found_on_the_page_gets_a_rectangle` | Unit |
+| The highlight respects the user's permission | `core_api/views/visualizacao_views.py` → `excerpt_highlight_view` (route + permission + database) | `tests/integration/test_visualizacao.py` → `test_highlight_without_permission_is_403` | Integration |
 
-### 4.5 Integration checklist (the author ticks, the reviewer verifies)
+### 4.5 Integration rules (the author follows, the reviewer verifies)
 
-- [ ] Every acceptance criterion that crosses layers has at least one integration test in the test plan
-- [ ] The happy path, each error the user sees and each role rule of the flow have a test
-- [ ] Side effects are checked (history, audit log, saved data), not only the status code
-- [ ] Each test creates its own data and depends on no other test
-- [ ] Ollama is mocked; nothing else in the backend flow is
-- [ ] Frontend: the MSW handlers match the real backend response (updated in the same cycle if the response changed)
-- [ ] `pytest tests/integration` / `npm run test:integration` pass locally
+- Every flow that crosses layers has at least one integration test
+- The happy path, each error the user sees and each role rule of the flow have a test
+- Side effects are checked (history, audit log, saved data), not only the status code
+- Each test creates its own data and depends on no other test
+- Ollama is mocked; nothing else in the backend flow is
+- Frontend: the MSW handlers match the real backend response (updated in the same cycle if the response changed)
+- `pytest tests/integration` / `npm run test:integration` pass locally
 
 ### 4.6 Responsibility
 
 - **Author:** owns the integration tests of the flows they change, prepares the environment and keeps the MSW handlers in line with the backend.
-- **Reviewer:** approves only when every criterion that crosses layers has an integration test and the checklist is true.
+- **Reviewer:** approves only when every flow that crosses layers has an integration test and the rules above hold.
 - **Refused in review** (Request changes): a criterion that depends on the database or the API with no integration test; a test that depends on a manual seed or on another test; a test that only checks the status code when the criterion saves data; a backend response change with no MSW update.
 - **Broken integration test on `develop`:** whoever finds it opens the fix right away or tells whoever made the last merge.
 
