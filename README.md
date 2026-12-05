@@ -223,7 +223,7 @@ The path of every task, from the card to Done. The **DoR** is checked in step 2,
 | 5 | Opening the PR | **Developer** | Opens the PR to `develop` and fills the PR template | PR |
 | 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build. SonarQube Cloud analyses the PR and lists the **uncovered lines and conditions on new code**; the Quality Gate needs at least 80% coverage on new code. The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
 | 7 | After each analysis | **Developer** | Opens the PR analysis in SonarQube Cloud, writes a test for each uncovered line or condition that has logic and pushes again, until the Quality Gate is green. A line left uncovered on purpose (no logic) is explained in a PR comment | SonarQube Cloud, branch |
-| 8 | Review | **Reviewer** (another team member) | Reads the tests and the SonarQube Cloud analysis of the PR: **Request changes** if the Quality Gate is red, if a line with logic is uncovered with no explanation or if a test breaks the [test rules](#test-rules); approval otherwise | PR |
+| 8 | Review | **Reviewer** (another team member) | Reads the tests and the SonarQube Cloud analysis of the PR, and checks that each rule of the card has at least one test (unit or integration): **Request changes** if the Quality Gate is red, if a line with logic is uncovered with no explanation, if a rule of the card has no test or if a test breaks the [test rules](#test-rules); approval otherwise | PR |
 | 9 | Merge | **Developer** | **Squash and merge** with CI green, 1 approval and Quality Gate green | PR |
 | 10 | Acceptance | **PO** | Validates the acceptance criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
 | 11 | After the merge | **Whoever finds a weak test** | Opens a `test` card linked to the original card and assigned to its author, with priority in the next Sprint; never fixes it hidden inside an unrelated feature | Jira |
@@ -234,7 +234,7 @@ The path of every task, from the card to Done. The **DoR** is checked in step 2,
 | PO | 1, 10 | Writes objective criteria and accepts the delivery |
 | Team | 2, 12 | Lets into the Sprint only cards that meet the DoR and plans the coverage of old code |
 | Developer | 3, 4, 5, 7, 9 | Writes code and tests together and closes the gaps SonarQube Cloud shows |
-| Reviewer | 8 | The gate: no approval with the Quality Gate red or a weak test |
+| Reviewer | 8 | The gate: no approval with the Quality Gate red, a weak test or a rule of the card with no test |
 | CI and SonarQube Cloud | 6 | Check every push and say what is still untested |
 
 → [Back to top](#denarius-data)
@@ -260,7 +260,7 @@ Every task that changes behavior follows the **Unit Test Model** below. It answe
 | **What is tested?** | Every unit with logic that the PR creates or changes: each path (`if`/`else`), each handled error, each role and each limit value. SonarQube Cloud shows what is missing: the uncovered lines and conditions on the PR's new code. |
 | **When is it written?** | Together with the code, in the same branch and PR; the gaps SonarQube Cloud shows are closed before the review. A bug fix starts with a failing test. |
 | **When does it run?** | Locally before every push, and by CI on every PR and every push to `develop` and `main`. |
-| **Who writes, who checks?** | The task's developer writes. SonarQube Cloud measures on every push. The reviewer reads the tests and the analysis, and does not approve with the Quality Gate red. |
+| **Who writes, who checks?** | The task's developer writes. SonarQube Cloud measures on every push: it says **where** a test is missing, not whether a test is good. The reviewer reads the tests and the analysis, and does not approve with the Quality Gate red, a weak test or a rule of the card with no test. |
 | **Where does it live?** | `tests/unit/` in each repository, one test file per tested file. |
 | **When is it done?** | CI green, SonarQube Cloud Quality Gate green (at least 80% coverage on new code) and no uncovered new line with logic left unexplained. |
 
@@ -341,7 +341,7 @@ The test steps below are part of the full [Task Flow](#task-flow), which also sh
 | Before pushing | `pytest tests/unit` or `npm run test:unit` is green; the local coverage report shows which changed lines have no test; each new test was seen failing once | Developer |
 | Every PR and push to `develop`/`main` | CI runs lint, unit tests, integration tests and build; SonarQube Cloud lists the uncovered lines and conditions on new code | CI |
 | After each analysis | A test is written for each uncovered line or condition with logic, until the Quality Gate is green | Developer |
-| Review | The tests follow the [test rules](#test-rules) and the Quality Gate is green; otherwise **Request changes** | Reviewer |
+| Review | The tests follow the [test rules](#test-rules), each rule of the card has a test and the Quality Gate is green; otherwise **Request changes** | Reviewer |
 | After the merge | The tests run on every later PR, so whoever breaks a rule finds out in their own PR | CI |
 | Every Sprint | The files with the most uncovered lines and the highest complexity in SonarQube Cloud become `test` cards | Team |
 
@@ -454,13 +454,15 @@ The same information is available before the push: `pytest tests/unit --cov --co
 - Each new test was seen failing once (by breaking the expected value or the code)
 - `pytest tests/unit` / `npm run test:unit` pass locally
 - Bug fix: a regression test that failed before the fix is included
-- Coverage is the way to find untested code, not the goal: a test with no meaningful `assert` covers the line and is still refused
+- The inputs would make the test fail if the rule were wrong: a sum tested only with `0 + 0` passes even if the code subtracts, so it is not enough. Use values that tell the right result from a wrong one, plus the limit values
+- Each rule of the card has at least one test, unit or integration. The reviewer checks it while reading the PR; no table is filled
+- Coverage is the way to find untested code, not the goal: SonarQube Cloud only knows that a line ran. A test with a weak input or with no meaningful `assert` covers the line and is still refused
 
 ### 4.6 Responsibility
 
 - **Author:** owns the tests of the code they change and closes the gaps SonarQube Cloud shows in their PR. The test is part of the task, not a later task.
-- **Reviewer:** approves only with the Quality Gate green and tests that follow the rules above. Approving means agreeing that the tests are adequate.
-- **Refused in review** (Request changes): Quality Gate red, a new line with logic uncovered and not explained, a unit test that uses the database or the network, a test with no meaningful `assert`.
+- **Reviewer:** approves only with the Quality Gate green, tests that follow the rules above and each rule of the card tested. SonarQube Cloud cannot judge these last two: they are checked by reading the tests. Approving means agreeing that the tests are adequate.
+- **Refused in review** (Request changes): Quality Gate red, a new line with logic uncovered and not explained, a rule of the card with no test, a unit test that uses the database or the network, a test with a weak input or with no meaningful `assert`.
 - **Weak test found after the merge:** whoever finds it opens a `test` card linked to the original card and assigned to the original author, with priority in the next Sprint. If it blocks their own task, they fix it in a separate `test:` PR reviewed by the original author, never mixed into an unrelated feature.
 
 ## 5. 🗺️ Unit test map
