@@ -6,6 +6,26 @@ Guia para rodar, entender e escrever os testes unitários do **AkaVision** (back
 >
 > Testes de integração ficam em outro guia: [testes-integracao.md](testes-integracao.md).
 
+## Responsabilidades e boas práticas
+
+- **Quem escreve os testes unitários:** o dev da tarefa. Quem escreve ou altera uma unidade com lógica escreve os testes dela, porque conhece a regra.
+- **Quando os testes são escritos:** na mesma branch e no mesmo Pull Request do código, antes de pedir revisão. Correção de bug começa por um teste que falha antes da correção.
+- **Quais unidades são testadas (backend):** as funções com lógica em `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`.
+- **Quais unidades são testadas (frontend):** os componentes que chamam a API ou recebem entrada do usuário, e as funções em `src/utils/`, `src/composables/` e `src/services/`.
+- **Como o dev sabe o que ainda falta testar:** o SonarQube Cloud analisa todo Pull Request e lista as linhas e condições do código novo que nenhum teste roda. Ver [Como decidir o que testar](#como-decidir-o-que-testar-sonarqube-cloud).
+- **Como o dev é avisado se um teste falha no PR:** o check do CI fica vermelho no Pull Request e o GitHub notifica quem abriu. O revisor não aprova PR com check vermelho.
+- **Onde ficam os resultados dos testes:** no SonarQube Cloud, que guarda o histórico de resultados e de cobertura de cada análise ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
+- **Quem corrige um teste quebrado:** quem alterou o código que quebrou o teste atualiza o teste no mesmo Pull Request. Quem encontra um teste quebrado ou fraco na `develop` abre um card `test`.
+- **Quem garante as boas práticas:** o revisor em todo Pull Request e o time em toda Planning, quando escolhe no SonarQube Cloud os arquivos antigos que vão ganhar teste.
+
+## Como saber se uma função ou componente precisa de teste
+
+Três sinais, nesta ordem:
+
+1. **Onde o arquivo está.** Backend: `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`. Frontend: componente que chama a API ou recebe entrada do usuário, e funções em `src/utils/`, `src/composables/` e `src/services/`. View com banco vai para integração; model, migration, settings e componente só de layout não ganham unitário.
+2. **O que o código faz.** Precisa de teste quando decide algo (`if`/`else`, retorno antecipado), calcula ou transforma um valor, valida uma entrada, verifica permissão ou papel, ou trata um erro. Código que só repassa dados (constante, getter simples, chamada direta ao ORM sem condição) não precisa.
+3. **O que o SonarQube Cloud mostra.** Depois do push, a análise do PR lista as linhas e condições do código novo sem teste: pega o que os dois primeiros sinais deixaram passar.
+
 ## O que é um teste unitário aqui
 
 Um teste unitário verifica **uma unidade de código isolada** (uma função, um decorator, um componente Vue) sem depender de nada externo:
