@@ -293,14 +293,14 @@ The same steps are in the full [Task Flow](#task-flow), with the DoR and DoD che
 
 ## 1. 🧩 Which units are tested
 
-The unit is **the smallest piece of code that implements a rule and can run alone**: one Python function or method in the backend, one Vue component or one function in the frontend. The developer finds the units that need a test with three signs.
+The unit is **the smallest piece of code that implements a rule and can run alone**: one Python function or method in the backend, one Vue component or one function in the frontend. The developer finds the units that need a test with three signs. A unit gets a unit test only when it passes **both** sign 1 and sign 2; sign 3 catches what was missed. It is not every function and every component.
 
 **Sign 1: where the file is**
 
 | | Unit tested | Not unit tested |
 |---|---|---|
 | **Backend** | Functions in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py` | Views and routes with the database (integration test), models, migrations, settings |
-| **Frontend** | Components that call the API or receive user input; functions in `src/utils/`, `src/composables/` and `src/services/` | Layout-only components, CSS |
+| **Frontend** | Components that call the API or receive user input; functions in `src/utils/`, `src/composables/` and `src/services/` | Components that only receive props and show them, with no condition; layout-only components; CSS |
 
 **Sign 2: what the code does**
 
@@ -312,7 +312,7 @@ The function or component needs a test when it does at least one of these:
 - **checks a permission** or a role
 - **handles an error** and gives the user a different answer
 
-Code that only passes data along (constant, plain getter, direct ORM call with no condition) does not.
+Code that only passes data along does not: a constant, a plain getter, a direct ORM call with no condition, a component that only shows its props.
 
 **Sign 3: what SonarQube Cloud shows**
 
