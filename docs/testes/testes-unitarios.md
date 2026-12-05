@@ -13,7 +13,7 @@ Guia para rodar, entender e escrever os testes unitários do **AkaVision** (back
 - **Quais unidades são testadas (backend):** as funções com lógica em `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`.
 - **Quais unidades são testadas (frontend):** os componentes que chamam a API ou recebem entrada do usuário, e as funções em `src/utils/`, `src/composables/` e `src/services/`.
 - **Como o dev sabe o que ainda falta testar:** o SonarQube Cloud analisa todo Pull Request e lista as linhas e condições do código novo que nenhum teste roda. Ver [Como decidir o que testar](#como-decidir-o-que-testar-sonarqube-cloud).
-- **Como o dev é avisado se um teste falha no PR:** o check do CI fica vermelho no Pull Request e o GitHub notifica quem abriu. O revisor não aprova PR com check vermelho.
+- **Como o dev é avisado se um teste falha no PR:** o check do CI fica vermelho no Pull Request e o GitHub notifica quem abriu. O GitHub não deixa mesclar enquanto os unitários estiverem vermelhos.
 - **Onde ficam os resultados dos testes:** no SonarQube Cloud, que guarda o histórico de resultados e de cobertura de cada análise ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
 - **Quem corrige um teste quebrado:** quem alterou o código que quebrou o teste atualiza o teste no mesmo Pull Request. Quem encontra um teste quebrado ou fraco na `develop` abre um card `test`.
 - **Quem garante as boas práticas:** o revisor em todo Pull Request e o time em toda Planning, quando escolhe no SonarQube Cloud os arquivos antigos que vão ganhar teste.
@@ -97,7 +97,8 @@ Comandos úteis:
 pytest tests/unit -v                                   # nome de cada teste
 pytest tests/unit/test_jwt_auth.py                     # um arquivo
 pytest tests/unit -k expirado                          # só testes com "expirado" no nome
-pytest tests/unit --cov --cov-report=term-missing      # cobertura com linhas não testadas
+pytest tests/unit                                      # já mostra a cobertura e as linhas não testadas (coluna Missing)
+pytest tests/unit --no-cov                             # sem cobertura (mais rápido, e para depurar com breakpoint)
 pytest tests/unit --cov --cov-report=html              # relatório em htmlcov/index.html
 ```
 
@@ -267,9 +268,11 @@ O que precisa de teste não sai de uma lista feita à mão. Quem mostra é o Son
 Dá para ver o mesmo antes do push:
 
 ```bash
-pytest tests/unit --cov --cov-report=term-missing   # backend: coluna "Missing" mostra as linhas
+pytest tests/unit         # backend: a coluna "Missing" mostra as linhas sem teste
 npm run test:coverage                               # frontend: abra coverage/index.html
 ```
+
+No PR, o resumo do job `sonarqube` do CI também lista as funções dos arquivos alterados que ainda têm linha sem teste (`scripts/list_untested_functions.py` no backend, `scripts/list-untested-code.js` no frontend). É só um relatório: não reprova o PR.
 
 ### No código antigo (a cada Sprint)
 
@@ -300,7 +303,7 @@ Se o teste precisar de banco ou de outro serviço rodando, ele não é unitário
 
 ## CI
 
-Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`: job `test` no backend, `unit-tests` no frontend). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho. No backend o `test` é obrigatório para o merge; no frontend o revisor não aprova PR com teste vermelho (ver o [modelo](../../README.md#tests)).
+Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`: job `test` no backend, `unit-tests` no frontend). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho. Os unitários são check obrigatório para o merge nos dois repositórios (`test` no backend, `unit-tests` no frontend), e o merge na `develop` também exige o check do SonarQube Cloud verde (ver o [modelo](../../README.md#tests)).
 
 ```text
 backend:  lint ──> test ──> integration-tests

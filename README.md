@@ -219,7 +219,7 @@ The path of every task, from the card to Done. The **DoR** is checked in step 2,
 | 1 | Refinement, before the Sprint | **PO** | Writes the story and **objective acceptance criteria** (one per rule, no "works well" or "is fast" without a number) and adds the requirement label (RF, RNF or D) | Jira card |
 | 2 | Sprint Planning | **Team** (developers and PO) | Checks the **DoR**: objective criteria, requirement linked, estimated, no blocker. Also picks the legacy files to cover in the Sprint from the SonarQube Cloud list (step 12) | Planning |
 | 3 | The developer takes the card | **Task developer** | Creates the branch from `develop` | Branch |
-| 4 | While coding | **Developer** | Writes each test together with the unit it checks (bug fix: the failing test first) and runs the coverage locally to see which changed lines have no test yet: `pytest tests/unit --cov --cov-report=term-missing` or `npm run test:coverage` | Branch |
+| 4 | While coding | **Developer** | Writes each test together with the unit it checks (bug fix: the failing test first) and sees which changed lines have no test yet in the *Missing* column of `pytest tests/unit` or with `npm run test:coverage` | Branch |
 | 5 | Opening the PR | **Developer** | Opens the PR to `develop` and fills the PR template | PR |
 | 6 | Every push (automatic) | **CI and SonarQube Cloud** | Lint, unit tests, integration tests and build. SonarQube Cloud analyses the PR and lists the **uncovered lines and conditions on new code**; the Quality Gate needs at least 80% coverage on new code. The `fill-requirement` workflow fills the PR "Requisito" field from the card's labels | GitHub Actions, SonarQube Cloud |
 | 7 | After each analysis | **Developer** | Opens the PR analysis in SonarQube Cloud, writes a test for each uncovered line or condition that has logic and pushes again, until the Quality Gate is green. A line left uncovered on purpose (no logic) is explained in a PR comment | SonarQube Cloud, branch |
@@ -259,7 +259,7 @@ Every task that changes behavior follows the unit test rules below. They answer 
 - **Which units are tested (backend):** the functions that hold logic, in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py`. Details in [Which units are tested](#which-units).
 - **Which units are tested (frontend):** the components that call the API or receive user input, and the functions in `src/utils/`, `src/composables/` and `src/services/`. Details in [Which units are tested](#which-units).
 - **How the developer knows what is still untested:** SonarQube Cloud analyses every Pull Request and lists the lines and conditions of the new code that no test runs. That list is what is left to test. See [Reading SonarQube Cloud](#sonar-what-to-test).
-- **How the developer is told that a test failed in the PR:** the CI check turns red on the Pull Request and GitHub notifies whoever opened it. The reviewer does not approve a Pull Request with a red check.
+- **How the developer is told that a test failed in the PR:** the CI check turns red on the Pull Request and GitHub notifies whoever opened it. GitHub does not allow the merge while the unit tests are red.
 - **Where the test results are kept:** in SonarQube Cloud, which keeps the history of results and coverage of every analysis ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
 - **Who fixes a broken test:** whoever changed the code that broke it updates the test in the same Pull Request. Whoever finds a broken or weak test on `develop` opens a `test` card for it.
 - **Who guarantees the good practices:** the reviewer on every Pull Request, with the [rules of a good test](#test-rules), and the team at every Sprint Planning, when it picks from SonarQube Cloud the old files that will get tests.
@@ -282,9 +282,9 @@ flowchart LR
 | 1 | Write the code and the tests of the units with logic that it creates or changes | Developer | `pytest tests/unit` or `npm run test:unit` is green locally |
 | 2 | Open the Pull Request and fill the PR template | Developer | PR open to `develop` |
 | 3 | CI runs lint, unit tests, integration tests and build, and sends results and coverage to SonarQube Cloud | Automatic | All checks finished |
-| 4 | Open the SonarQube Cloud analysis of the PR and write a test for each uncovered line or condition that has logic | Developer | Quality Gate green: at least 80% coverage on new code |
+| 4 | Open the SonarQube Cloud analysis of the PR (or the list of untested functions in the CI summary) and write a test for each uncovered line or condition that has logic | Developer | Quality Gate green: at least 80% coverage on new code |
 | 5 | Read the tests: they follow the [rules of a good test](#test-rules) and each rule of the card has at least one test, unit or integration | Reviewer | Approval, or **Request changes** |
-| 6 | Squash and merge | Developer | CI green, Quality Gate green and 1 approval |
+| 6 | Squash and merge | Developer | CI green, Quality Gate green and 1 approval: GitHub only allows the merge into `develop` with the unit tests and the SonarQube Cloud check green |
 | 7 | At Sprint Planning, turn the old files with the most uncovered lines and the highest complexity in SonarQube Cloud into `test` cards | Team | Cards in the Sprint |
 
 The same steps are in the full [Task Flow](#task-flow), with the DoR and DoD checks.
@@ -459,7 +459,10 @@ SonarQube Cloud only knows that a line ran. Whether the test is good is checked 
 - **No logic** (constant, re-export, plain getter): no test is written only to turn the line green; the author says so in a PR comment
 - **Code that the test suites cannot run** (deploy, stress and git hook scripts, Django project settings) is excluded from coverage in each repository's `sonar-project.properties`, so the list shows only application code
 
-The same information is available before the push: `pytest tests/unit --cov --cov-report=term-missing` prints the uncovered lines of each backend file, and `npm run test:coverage` writes `coverage/index.html` on the frontend.
+The same information is available without opening SonarQube Cloud:
+
+- **Before the push:** every `pytest` run in the backend prints the uncovered lines of each file (column *Missing*; `pytest --no-cov` turns it off), and `npm run test:coverage` writes `coverage/index.html` on the frontend
+- **On the PR:** the summary of the `sonarqube` CI job lists, for the files changed in the PR, the functions that still have lines without a test (`scripts/list_untested_functions.py` in the backend, `scripts/list-untested-code.js` in the frontend). It is a report and does not fail the PR
 
 ## 4. 🗺️ Unit test map
 
@@ -499,7 +502,7 @@ Every frontend test file is named after the tested file since [API-6SEM-FRONTEND
 | All unit tests | `pytest tests/unit` | `npm run test:unit` |
 | One file | `pytest tests/unit/test_jwt_auth.py` | `npx vitest run tests/unit/LoginView.spec.js` |
 | By name | `pytest tests/unit -k expirado` | `npx vitest run tests/unit -t "senha"` |
-| Coverage | `pytest tests/unit --cov --cov-report=term-missing` | `npm run test:coverage` |
+| Coverage | Printed by every `pytest` run (column *Missing*) | `npm run test:coverage` |
 
 ## 6. ⚙️ CI and quality gate
 
