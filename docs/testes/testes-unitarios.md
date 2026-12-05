@@ -20,10 +20,10 @@ Guia para rodar, entender e escrever os testes unitários do **AkaVision** (back
 
 ## Como saber se uma função ou componente precisa de teste
 
-Três sinais, nesta ordem:
+Não é toda função nem todo componente. A unidade ganha teste unitário só quando passa nos sinais 1 **e** 2; o sinal 3 pega o que escapou:
 
-1. **Onde o arquivo está.** Backend: `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`. Frontend: componente que chama a API ou recebe entrada do usuário, e funções em `src/utils/`, `src/composables/` e `src/services/`. View com banco vai para integração; model, migration, settings e componente só de layout não ganham unitário.
-2. **O que o código faz.** Precisa de teste quando decide algo (`if`/`else`, retorno antecipado), calcula ou transforma um valor, valida uma entrada, verifica permissão ou papel, ou trata um erro. Código que só repassa dados (constante, getter simples, chamada direta ao ORM sem condição) não precisa.
+1. **Onde o arquivo está.** Backend: `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`. Frontend: componente que chama a API ou recebe entrada do usuário, e funções em `src/utils/`, `src/composables/` e `src/services/`. View com banco vai para integração; model, migration, settings, componente só de layout e componente que só recebe props e exibe, sem condição, não ganham unitário.
+2. **O que o código faz.** Precisa de teste quando decide algo (`if`/`else`, retorno antecipado), calcula ou transforma um valor, valida uma entrada, verifica permissão ou papel, ou trata um erro. Código que só repassa dados (constante, getter simples, chamada direta ao ORM sem condição, componente que só exibe as props) não precisa.
 3. **O que o SonarQube Cloud mostra.** Depois do push, a análise do PR lista as linhas e condições do código novo sem teste: pega o que os dois primeiros sinais deixaram passar.
 
 ## O que é um teste unitário aqui
