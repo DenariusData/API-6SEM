@@ -231,15 +231,44 @@ it('mostra a mensagem do servidor quando o login falha', async () => {
 
 `flushPromises()` espera as promessas pendentes (o `fetch` falso e o `response.json()`) terminarem antes do `expect`.
 
+## Como decidir o que testar: SonarQube Cloud
+
+O que precisa de teste não sai de uma lista feita à mão. Quem mostra é o SonarQube Cloud, que recebe a cobertura do CI a cada push.
+
+### No PR (código novo)
+
+1. Abra o PR e espere o CI terminar.
+2. No PR, clique no check do **SonarQube Cloud** para abrir a análise.
+3. Em **Coverage on New Code**, abra a lista de arquivos e clique em um deles.
+4. Linha **vermelha**: nenhum teste passa por ela. Linha **amarela**: o teste passa, mas só por um lado do `if`/`else` (condição não coberta).
+5. Escreva um teste para cada linha ou condição que tem lógica e dê push. Repita até o Quality Gate ficar verde (pelo menos 80% de cobertura no código novo).
+6. Linha sem lógica (constante, reexport, getter simples) não ganha teste só para ficar verde: explique em um comentário no PR.
+
+Dá para ver o mesmo antes do push:
+
+```bash
+pytest tests/unit --cov --cov-report=term-missing   # backend: coluna "Missing" mostra as linhas
+npm run test:coverage                               # frontend: abra coverage/index.html
+```
+
+### No código antigo (a cada Sprint)
+
+A lista de arquivos por linhas não cobertas está em Measures → Coverage → Uncovered Lines: [backend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-BACKEND&metric=uncovered_lines&view=list) e [frontend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-FRONTEND&metric=uncovered_lines&view=list). Na Planning, o time pega os arquivos com mais linhas não cobertas e maior complexidade e abre tarefas de teste para eles.
+
+Scripts de deploy, de stress, dos hooks do git e as settings do Django ficam fora da conta de cobertura (`sonar.coverage.exclusions` no `sonar-project.properties`), porque as suítes não rodam esse código.
+
 ## Passo a passo para escrever um teste novo
 
-1. Escolha uma função ou componente com regra de negócio (validação, cálculo, decisão).
-2. Crie o arquivo em `tests/unit/` com o nome do arquivo testado (`test_<arquivo>.py` ou `<Componente>.spec.js`).
-3. Liste os casos: caminho feliz, entrada inválida, erro da dependência externa.
+1. Pegue uma linha ou condição que o SonarQube Cloud mostra como não coberta e ache a função ou o componente dona dela.
+2. Crie o arquivo em `tests/unit/` com o nome do arquivo testado (`test_<arquivo>.py` ou `<Componente>.spec.js`), se ainda não existir.
+3. Liste os casos que levam até essa linha: caminho feliz, entrada inválida, erro da dependência externa.
 4. Troque toda dependência externa por mock (`patch.object` no Python, `vi.fn`/`vi.stubGlobal` no JS).
 5. Escreva no padrão AAA, com o nome do teste dizendo o comportamento (`test_token_expirado_e_recusado`).
 6. Rode só o arquivo novo, depois a suíte inteira.
 7. Faça o teste falhar de propósito uma vez (mude o valor esperado) para ter certeza de que ele testa algo.
+8. Dê push e confira no SonarQube Cloud que a linha saiu da lista.
+
+Cobertura serve para achar o que não tem teste; não é o objetivo. Um teste sem `assert` que confere o resultado cobre a linha e continua sendo recusado na revisão.
 
 Se o teste precisar de banco ou de outro serviço rodando, ele não é unitário: vai para `tests/integration/`.
 
