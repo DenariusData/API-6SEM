@@ -268,7 +268,13 @@ Scripts de deploy, de stress, dos hooks do git e as settings do Django ficam for
 7. Faça o teste falhar de propósito uma vez (mude o valor esperado) para ter certeza de que ele testa algo.
 8. Dê push e confira no SonarQube Cloud que a linha saiu da lista.
 
-Cobertura serve para achar o que não tem teste; não é o objetivo. Um teste sem `assert` que confere o resultado cobre a linha e continua sendo recusado na revisão.
+Cobertura serve para achar o que não tem teste; não é o objetivo. O SonarQube Cloud só sabe que a linha rodou: não sabe se o teste é bom. Uma soma testada só com `0 + 0` cobre a linha e passa mesmo se o código subtrair. Por isso:
+
+- escolha entradas que fariam o teste falhar se a regra estivesse errada (`2 + 3`, e os valores-limite);
+- todo teste termina com um `assert`/`expect` que confere o resultado;
+- cada regra do card tem pelo menos um teste, unitário ou de integração.
+
+Esses três pontos quem confere é o revisor, lendo os testes; teste que não cumpre é recusado mesmo com a cobertura verde.
 
 Se o teste precisar de banco ou de outro serviço rodando, ele não é unitário: vai para `tests/integration/`.
 

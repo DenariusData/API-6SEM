@@ -45,6 +45,7 @@ Para a tarefa ser movida para **Concluído**:
 
 - [ ] Critérios de aceite da tarefa conferidos (pelo revisor e validados pela PO)
 - [ ] Toda linha ou condição com lógica que o SonarQube Cloud aponta como não coberta no código novo do PR tem teste, seguindo o [modelo de testes](../README.md#tests); o que ficou sem teste de propósito está explicado no PR
+- [ ] Cada regra do card tem pelo menos um teste (unitário ou de integração), com entradas que fariam o teste falhar se a regra estivesse errada; o revisor confere ao ler os testes
 - [ ] Todo fluxo que depende de banco, rota, permissão ou da resposta da API tem teste de integração, seguindo o [modelo de testes de integração](../README.md#integration-tests)
 - [ ] Decisões de produto aplicáveis verificadas
 - [ ] Sem bug crítico conhecido aberto
