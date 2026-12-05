@@ -196,7 +196,7 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 > Who checks: the developer ticks it in the PR before asking for review, the reviewer verifies it in the review and the PO closes it with the acceptance ([Task Flow](#task-flow), steps 5 to 10).
 
 - Code implemented and merged into `develop` via an approved Pull Request (minimum 1 reviewer)
-- Unit tests written following the [Unit Test Model](#tests): every line and condition with logic that SonarQube Cloud reports as uncovered on the PR's new code has a test
+- Unit tests written following the [unit test rules](#tests): every line and condition with logic that SonarQube Cloud reports as uncovered on the PR's new code has a test
 - CI passing (lint, unit tests, integration tests, build), no open conflicts
 - SonarQube Cloud Quality Gate green on the PR
 - Acceptance criteria validated by the Product Owner
@@ -212,7 +212,7 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 
 # 🧭 Task Flow: who does what, and when
 
-The path of every task, from the card to Done. The **DoR** is checked in step 2, **SonarQube Cloud shows what still needs a test** in step 6 and the **DoD** is complete in step 10.
+The path of every task, from the card to Done. The **DoR** is checked in step 2, **SonarQube Cloud shows what still needs a test** in step 6 (the test steps alone are in the [unit test flow](#tests)) and the **DoD** is complete in step 10.
 
 | # | Moment | Who | What | Where |
 |---|---|---|---|---|
@@ -245,81 +245,101 @@ The path of every task, from the card to Done. The **DoR** is checked in step 2,
 
 # 🧪 Tests
 
-Every task that changes behavior follows the **Unit Test Model** below. It answers four questions: **what the unit is, what must be tested, when, and who checks it**. What must be tested does not come from a list written by hand: **SonarQube Cloud points to it**, as the lines and conditions of the PR's new code that no test runs. A test that does not follow the model is not accepted in review.
+Every task that changes behavior follows the unit test rules below. They answer **who writes the tests, when, which units are tested, how a failure reaches the developer, where the results are kept and who guarantees the good practices**.
 
 | Guide | Backend | Frontend |
 |-------|---------|----------|
 | [Unit tests: step by step](docs/testes/testes-unitarios.md) | `pytest tests/unit` | `npm run test:unit` |
 | [Integration tests](docs/testes/testes-integracao.md) | `pytest tests/integration` | `npm run test:integration` |
 
-## 📌 The model in one table
+## 👥 Responsibilities and good practices
 
-| Question | Rule |
-|---|---|
-| **What is the unit?** | Backend: one Python **function** (or method) that holds a business rule. Frontend: one **Vue component**, or one function in `src/utils`. |
-| **What is tested?** | Every unit with logic that the PR creates or changes: each path (`if`/`else`), each handled error, each role and each limit value. SonarQube Cloud shows what is missing: the uncovered lines and conditions on the PR's new code. |
-| **When is it written?** | Together with the code, in the same branch and PR; the gaps SonarQube Cloud shows are closed before the review. A bug fix starts with a failing test. |
-| **When does it run?** | Locally before every push, and by CI on every PR and every push to `develop` and `main`. |
-| **Who writes, who checks?** | The task's developer writes. SonarQube Cloud measures on every push: it says **where** a test is missing, not whether a test is good. The reviewer reads the tests and the analysis, and does not approve with the Quality Gate red, a weak test or a rule of the card with no test. |
-| **Where does it live?** | `tests/unit/` in each repository, one test file per tested file. |
-| **When is it done?** | CI green, SonarQube Cloud Quality Gate green (at least 80% coverage on new code) and no uncovered new line with logic left unexplained. |
+- **Who writes the unit tests:** the developer of the task. Whoever writes or changes a unit with logic writes its tests, because they know the rule.
+- **When the tests are written:** in the same branch and Pull Request as the code, before asking for review. A bug fix starts with a test that fails before the fix.
+- **Which units are tested (backend):** the functions that hold logic, in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py`. Details in [Which units are tested](#which-units).
+- **Which units are tested (frontend):** the components that call the API or receive user input, and the functions in `src/utils/`, `src/composables/` and `src/services/`. Details in [Which units are tested](#which-units).
+- **How the developer knows what is still untested:** SonarQube Cloud analyses every Pull Request and lists the lines and conditions of the new code that no test runs. That list is what is left to test. See [Reading SonarQube Cloud](#sonar-what-to-test).
+- **How the developer is told that a test failed in the PR:** the CI check turns red on the Pull Request and GitHub notifies whoever opened it. The reviewer does not approve a Pull Request with a red check.
+- **Where the test results are kept:** in SonarQube Cloud, which keeps the history of results and coverage of every analysis ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
+- **Who fixes a broken test:** whoever changed the code that broke it updates the test in the same Pull Request. Whoever finds a broken or weak test on `develop` opens a `test` card for it.
+- **Who guarantees the good practices:** the reviewer on every Pull Request, with the [rules of a good test](#test-rules), and the team at every Sprint Planning, when it picks from SonarQube Cloud the old files that will get tests.
 
-## 🔁 From code to test
+## 🔁 Unit test flow
 
 ```mermaid
 flowchart LR
-    A[Jira card] --> B[Code + unit tests<br/>same branch]
-    B --> C[Pull Request<br/>template filled]
-    C --> D[CI<br/>lint, unit, integration, build]
-    D --> E[SonarQube Cloud<br/>uncovered lines and conditions<br/>on new code]
-    E -->|gap with logic| B
-    E -->|Quality Gate green| F[Review<br/>tests and analysis]
-    F --> G[Merge into develop]
+    A[Code + unit tests<br/>same branch] --> B[Pull Request<br/>template filled]
+    B --> C[CI<br/>lint, unit, integration, build]
+    C --> D[SonarQube Cloud<br/>uncovered lines and conditions<br/>on new code]
+    D -->|gap with logic| A
+    D -->|Quality Gate green| E[Review<br/>tests read by another person]
+    E -->|weak test| A
+    E --> F[Merge into develop]
 ```
 
-## 1. 🧩 Definition of unit
+| # | Step | Who | Done when |
+|---|---|---|---|
+| 1 | Write the code and the tests of the units with logic that it creates or changes | Developer | `pytest tests/unit` or `npm run test:unit` is green locally |
+| 2 | Open the Pull Request and fill the PR template | Developer | PR open to `develop` |
+| 3 | CI runs lint, unit tests, integration tests and build, and sends results and coverage to SonarQube Cloud | Automatic | All checks finished |
+| 4 | Open the SonarQube Cloud analysis of the PR and write a test for each uncovered line or condition that has logic | Developer | Quality Gate green: at least 80% coverage on new code |
+| 5 | Read the tests: they follow the [rules of a good test](#test-rules) and each rule of the card has at least one test, unit or integration | Reviewer | Approval, or **Request changes** |
+| 6 | Squash and merge | Developer | CI green, Quality Gate green and 1 approval |
+| 7 | At Sprint Planning, turn the old files with the most uncovered lines and the highest complexity in SonarQube Cloud into `test` cards | Team | Cards in the Sprint |
 
-The unit is **the smallest piece of code that implements a rule and can run alone**.
+The same steps are in the full [Task Flow](#task-flow), with the DoR and DoD checks.
+
+<span id="which-units"></span>
+
+## 1. 🧩 Which units are tested
+
+The unit is **the smallest piece of code that implements a rule and can run alone**: one Python function or method in the backend, one Vue component or one function in the frontend. The developer finds the units that need a test with three signs.
+
+**Sign 1: where the file is**
+
+| | Unit tested | Not unit tested |
+|---|---|---|
+| **Backend** | Functions in `core_api/services/`, `core_api/utils/` and `credenciais/db_router.py` | Views and routes with the database (integration test), models, migrations, settings |
+| **Frontend** | Components that call the API or receive user input; functions in `src/utils/`, `src/composables/` and `src/services/` | Layout-only components, CSS |
+
+**Sign 2: what the code does**
+
+The function or component needs a test when it does at least one of these:
+
+- **decides** something (`if`/`else`, early `return`)
+- **calculates or transforms** a value
+- **validates** an input
+- **checks a permission** or a role
+- **handles an error** and gives the user a different answer
+
+Code that only passes data along (constant, plain getter, direct ORM call with no condition) does not.
+
+**Sign 3: what SonarQube Cloud shows**
+
+After the push, the analysis of the PR lists the lines and conditions of the new code that no test runs: it catches what the first two signs missed. See [Reading SonarQube Cloud](#sonar-what-to-test).
+
+**What each unit test covers**
+
+| # | What | Example in the code |
+|---|---|---|
+| 1 | Each path of the rule (`if`/`else`, early `return`) | Token valid, expired or signed with another key: `test_jwt_auth.py` |
+| 2 | Each handled error and what the user gets | Ollama down becomes `ErroIA`: `test_ollama_fora_do_ar_vira_erro_ia` |
+| 3 | Each difference between roles | `test_require_role_so_libera_papel_permitido` |
+| 4 | Limit values: empty, minimum, maximum, maximum + 1 | `test_texto_corta_no_limite` |
+| 5 | Every bug fix: a regression test that fails before the fix | The test is written first and committed with the fix |
+
+**How the unit is isolated**
 
 | | Backend (Django + pytest) | Frontend (Vue 3 + Vitest) |
 |---|---|---|
-| **Unit** | A function or method: services, utils, decorators, middleware, database router | A component mounted alone, or a function in `src/utils` |
-| **How it is isolated** | Called directly; database, Ollama, HTTP and files are replaced with `unittest.mock.patch` | Mounted with `mount()` (Vue Test Utils) in happy-dom; `fetch` is replaced with `vi.stubGlobal` |
+| **How** | Called directly; database, Ollama, HTTP and files are replaced with `unittest.mock.patch` | Mounted with `mount()` (Vue Test Utils) in happy-dom; `fetch` is replaced with `vi.stubGlobal` |
 | **Example** | `titulo_de_secao` in `core_api/services/rag/secoes.py` → `tests/unit/test_secoes.py` | `MeusDados.vue` in `src/components/dashboard/` → `tests/unit/MeusDados.spec.js` |
-
-- **A service is a layer, not a unit.** `core_api/services/` groups the business functions; each function inside it is a unit.
-- **An acceptance criterion is not a unit.** The criterion says *what* must hold; the developer finds *which* function or component implements it and tests that unit.
-- **Not a unit** (it gets an integration test): an endpoint with the database, a screen talking to the API, several services working together.
-
-Every unit test is isolated:
 
 - **No database**: pytest-django refuses database access in a test that does not ask for it
 - **No network**: no Ollama, no backend, no internet; every external call is a mock
 - **No real clock** when time matters: the date is passed in or patched
 - **No order between tests**: each test prepares its own data
 - **No Docker**: the whole unit suite runs on a clean machine in seconds
-
-## 2. 🎯 What is tested
-
-**Must be tested** in the task's own PR:
-
-| # | What | Example in the code |
-|---|---|---|
-| 1 | Each unit with logic created or changed in the PR, with at least one test | `responder_pergunta`: `test_a_busca_recebe_o_usuario_que_perguntou` |
-| 2 | Each path of the rule (`if`/`else`, early `return`) | Token valid, expired or signed with another key: `test_jwt_auth.py` |
-| 3 | Each handled error and what the user gets | Ollama down becomes `ErroIA`: `test_ollama_fora_do_ar_vira_erro_ia` |
-| 4 | Each difference between roles | `test_require_role_so_libera_papel_permitido` |
-| 5 | Limit values: empty, minimum, maximum, maximum + 1 | `test_texto_corta_no_limite` |
-| 6 | Every bug fix: a regression test that fails before the fix | The test is written first and committed with the fix |
-
-Whatever is still missing after that shows up in SonarQube Cloud as an uncovered line or condition on new code: see [4.4](#sonar-what-to-test).
-
-**Not unit tested:**
-
-- Framework and library code: Django ORM, URL routing, Vue reactivity, third-party packages
-- CSS, layout and visual details
-- Settings, constants, getters and migrations with no logic
-- Behavior that only exists with the database or the real API: it gets an integration test in the same PR
 
 **Unit or integration?**
 
@@ -331,23 +351,9 @@ Whatever is still missing after that shows up in SonarQube Cloud as an uncovered
 
 A behavior can need both: the rule in a unit test, the wiring in an integration test.
 
-## 3. ⏱️ When it is tested
+## 2. 📝 How to write a test
 
-The test steps below are part of the full [Task Flow](#task-flow), which also shows the DoR and DoD checks.
-
-| Moment | What happens | Who |
-|---|---|---|
-| While coding | Each test is written together with the unit it checks; for a bug, the failing test comes first | Developer |
-| Before pushing | `pytest tests/unit` or `npm run test:unit` is green; the local coverage report shows which changed lines have no test; each new test was seen failing once | Developer |
-| Every PR and push to `develop`/`main` | CI runs lint, unit tests, integration tests and build; SonarQube Cloud lists the uncovered lines and conditions on new code | CI |
-| After each analysis | A test is written for each uncovered line or condition with logic, until the Quality Gate is green | Developer |
-| Review | The tests follow the [test rules](#test-rules), each rule of the card has a test and the Quality Gate is green; otherwise **Request changes** | Reviewer |
-| After the merge | The tests run on every later PR, so whoever breaks a rule finds out in their own PR | CI |
-| Every Sprint | The files with the most uncovered lines and the highest complexity in SonarQube Cloud become `test` cards | Team |
-
-## 4. 📝 The model
-
-### 4.1 Names and places
+### 2.1 Names and places
 
 | | Backend | Frontend |
 |---|---|---|
@@ -360,7 +366,7 @@ The test steps below are part of the full [Task Flow](#task-flow), which also sh
 - No `if` or loops inside a test: repeated cases use `pytest.mark.parametrize` or `it.each`
 - Every test ends with an `assert`/`expect` on the result, not only "it ran without error"
 
-### 4.2 Backend template
+### 2.2 Backend template
 
 ```python
 # tests/unit/test_<file>.py
@@ -387,7 +393,7 @@ def test_<situation>_<expected_result>():
     dependency.assert_called_once_with(<expected_arguments>)
 ```
 
-### 4.3 Frontend template
+### 2.3 Frontend template
 
 ```js
 // tests/unit/<Component>.spec.js
@@ -423,20 +429,31 @@ describe('<Component>', () => {
 });
 ```
 
+<span id="test-rules"></span>
+
+### 2.4 Rules of a good test (the author follows, the reviewer verifies)
+
+SonarQube Cloud only knows that a line ran. Whether the test is good is checked by a person, with these rules:
+
+- The inputs would make the test fail if the rule were wrong: a sum tested only with `0 + 0` passes even if the code subtracts, so it is not enough. Use values that tell the right result from a wrong one, plus the limit values
+- Every path and handled error of the changed units has a test
+- Each rule of the card has at least one test, unit or integration. The reviewer checks it while reading the PR; no table is filled
+- Unit tests touch no database, network or real clock: external dependencies are mocked
+- Each test checks one behavior, follows Arrange/Act/Assert and its name states the expected result
+- Each new test was seen failing once (by breaking the expected value or the code)
+
+**Refused in review** (Request changes): Quality Gate red, a new line with logic uncovered and not explained, a rule of the card with no test, a unit test that uses the database or the network, a test with a weak input or with no meaningful `assert`.
+
 <span id="sonar-what-to-test"></span>
 
-### 4.4 What to test: read it in SonarQube Cloud
-
-Nobody lists by hand what must be tested. The list is the SonarQube Cloud analysis, in two places:
+## 3. 🔎 Reading SonarQube Cloud
 
 | | Where | What to do |
 |---|---|---|
 | **New code (every PR)** | The SonarQube Cloud check on the PR → *Coverage on New Code* → uncovered lines and conditions, file by file | A test for each uncovered line or condition with logic, in the same PR, until the Quality Gate is green |
 | **Old code (every Sprint)** | Measures → Coverage → *Uncovered Lines*, as a list: [backend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-BACKEND&metric=uncovered_lines&view=list), [frontend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-FRONTEND&metric=uncovered_lines&view=list) | The files with the most uncovered lines and the highest complexity become `test` cards at Planning |
 
-How to read it:
-
-- **Uncovered line** (red in the file view): no test runs it. If it holds a rule, it needs a test; if the whole function is uncovered, start with its main path
+- **Uncovered line** (red in the file view): no test runs it. If it holds a rule, it needs a test
 - **Uncovered condition** (yellow): the line runs, but one side of the `if`/`else` never does. The missing test is the other side
 - **Complexity**: with the same number of uncovered lines, the file with the higher complexity comes first, because it has more paths to break
 - **No logic** (constant, re-export, plain getter): no test is written only to turn the line green; the author says so in a PR comment
@@ -444,28 +461,7 @@ How to read it:
 
 The same information is available before the push: `pytest tests/unit --cov --cov-report=term-missing` prints the uncovered lines of each backend file, and `npm run test:coverage` writes `coverage/index.html` on the frontend.
 
-<span id="test-rules"></span>
-
-### 4.5 Test rules (the author follows, the reviewer verifies)
-
-- Every path and handled error of the changed units has a test
-- Unit tests touch no database, network or real clock: external dependencies are mocked
-- Each test checks one behavior, follows Arrange/Act/Assert and its name states the expected result
-- Each new test was seen failing once (by breaking the expected value or the code)
-- `pytest tests/unit` / `npm run test:unit` pass locally
-- Bug fix: a regression test that failed before the fix is included
-- The inputs would make the test fail if the rule were wrong: a sum tested only with `0 + 0` passes even if the code subtracts, so it is not enough. Use values that tell the right result from a wrong one, plus the limit values
-- Each rule of the card has at least one test, unit or integration. The reviewer checks it while reading the PR; no table is filled
-- Coverage is the way to find untested code, not the goal: SonarQube Cloud only knows that a line ran. A test with a weak input or with no meaningful `assert` covers the line and is still refused
-
-### 4.6 Responsibility
-
-- **Author:** owns the tests of the code they change and closes the gaps SonarQube Cloud shows in their PR. The test is part of the task, not a later task.
-- **Reviewer:** approves only with the Quality Gate green, tests that follow the rules above and each rule of the card tested. SonarQube Cloud cannot judge these last two: they are checked by reading the tests. Approving means agreeing that the tests are adequate.
-- **Refused in review** (Request changes): Quality Gate red, a new line with logic uncovered and not explained, a rule of the card with no test, a unit test that uses the database or the network, a test with a weak input or with no meaningful `assert`.
-- **Weak test found after the merge:** whoever finds it opens a `test` card linked to the original card and assigned to the original author, with priority in the next Sprint. If it blocks their own task, they fix it in a separate `test:` PR reviewed by the original author, never mixed into an unrelated feature.
-
-## 5. 🗺️ Unit test map
+## 4. 🗺️ Unit test map
 
 **Backend**: 8 files, 62 test functions (parametrized ones run more cases).
 
@@ -496,7 +492,7 @@ The same information is available before the push: `pytest tests/unit --cov --co
 
 Every frontend test file is named after the tested file since [API-6SEM-FRONTEND#53](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/53), which renamed `UploadSugestaoTipo.spec.js` and split `ajustesAka107.spec.js`.
 
-## 6. ▶️ How to run
+## 5. ▶️ How to run
 
 | | Backend (`API-6SEM-BACKEND`) | Frontend (`API-6SEM-FRONTEND`) |
 |---|---|---|
@@ -505,7 +501,7 @@ Every frontend test file is named after the tested file since [API-6SEM-FRONTEND
 | By name | `pytest tests/unit -k expirado` | `npx vitest run tests/unit -t "senha"` |
 | Coverage | `pytest tests/unit --cov --cov-report=term-missing` | `npm run test:coverage` |
 
-## 7. ⚙️ CI and quality gate
+## 6. ⚙️ CI and quality gate
 
 | | Backend | Frontend |
 |---|---|---|
