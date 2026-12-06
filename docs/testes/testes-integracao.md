@@ -2,7 +2,7 @@
 
 Guia para rodar, entender e escrever os testes de integração do **AkaVision** (backend e frontend).
 
-> O modelo de testes de integração (o que é integrado, o que testar, quando, quem confere, checklist e mapa dos testes) está no [README do projeto](../../README.md#integration-tests). Testes unitários ficam em outro guia: [testes-unitarios.md](testes-unitarios.md).
+> O modelo de testes de integração (o que é integrado, o que testar, quando, quem confere, regras e mapa dos testes) está no [README do projeto](../../README.md#integration-tests). Testes unitários ficam em outro guia: [testes-unitarios.md](testes-unitarios.md).
 
 ## O que é um teste de integração aqui
 
@@ -335,13 +335,13 @@ O job `sonarqube` roda as duas suítes juntas (`pytest tests` no backend, `npm r
 
 ## Passo a passo para escrever um teste novo
 
-1. Escolha um critério de aceite que atravessa camadas (ex.: "admin cadastra usuário e ele consegue logar"). Ele entra no plano de testes do PR com o tipo **Integração**.
+1. Escolha um fluxo que atravessa camadas (ex.: "admin cadastra usuário e ele consegue logar").
 2. Crie o arquivo em `tests/integration/`.
 3. **Backend**: herde de `TestCase` (ou `TransactionTestCase` se envolver trigger/migration), declare `databases` se usar os dois bancos e crie os dados no `setUpTestData`/`setUp`. Chame a API pelo `self.client`.
 4. **Frontend**: registre as respostas da API com `server.use(http.<metodo>(url, handler))`, monte a tela e interaja como o usuário. Use `vi.waitFor` para esperar a resposta.
 5. Mocke só o que não dá para rodar no CI (Ollama). Banco, rotas e componentes ficam reais.
 6. Confira o resultado visível (status/JSON, texto na tela) **e** o efeito colateral (linha no banco, token no `localStorage`).
-7. Marque o checklist de integração do template do PR.
+7. Confira as [regras de integração](../../README.md#integration-tests) (seção 4.5) antes de pedir revisão.
 
 ## Problemas comuns
 

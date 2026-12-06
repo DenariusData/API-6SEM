@@ -22,30 +22,31 @@ Antes de uma tarefa entrar na Sprint e ser atribuída a alguém:
 
 - [ ] Wireframe anexado, quando a tarefa tem tela
 - [ ] Modelo de dados disponível, quando a tarefa mexe no banco ([modelagem](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/docs/modelagem-banco/modelagem-dados.md))
-- [ ] Critérios de aceite objetivos o bastante para virar teste automatizado; o dev monta o plano de testes no PR seguindo o [modelo de testes](../README.md#tests) e o [modelo de testes de integração](../README.md#integration-tests)
+- [ ] Critérios de aceite objetivos (sem "funciona bem" ou "é rápido" sem número); os testes seguem o [modelo de testes](../README.md#tests) e o [modelo de testes de integração](../README.md#integration-tests)
 - [ ] Contrato da rota definido (endpoint, status e resposta esperada), quando a tarefa cria ou muda uma rota
 
 ## DoD — Definition of Done
 
 Para a tarefa ser movida para **Concluído**:
 
-> **Quem confere:** o dev marca no PR antes de pedir revisão, o revisor confere na revisão e a PO fecha com o aceite ([Task Flow](../README.md#task-flow), passos 5 a 9).
+> **Quem confere:** o dev marca no PR antes de pedir revisão, o revisor confere na revisão e a PO fecha com o aceite ([Task Flow](../README.md#task-flow), passos 5 a 10).
 
 **Código e processo**
 
 - [ ] Branch criada a partir de `develop` no padrão `<tipo>/AKA-<número>-descricao` ([estratégia de branch](estrategia-branch.md))
 - [ ] Commits no padrão `<tipo>: AKA-<número> <descrição>`
-- [ ] Pull Request aberto para `develop`, com o template preenchido (descrição, tarefa, como testar, plano de testes, checklists)
+- [ ] Pull Request aberto para `develop`, com o template preenchido
 - [ ] **Pelo menos 1 aprovação** de outra pessoa (quem abre o PR não aprova o próprio)
 - [ ] CI verde: lint, testes unitários, testes de integração e build
-- [ ] Análise do SonarQube Cloud sem reprovação no Quality Gate
+- [ ] Quality Gate do SonarQube Cloud aprovado no PR (pelo menos 80% de cobertura no código novo)
 - [ ] Sem conflitos com `develop`; merge por **Squash and merge** e branch apagada
 
 **Qualidade e aceite**
 
 - [ ] Critérios de aceite da tarefa conferidos (pelo revisor e validados pela PO)
-- [ ] Plano de testes do PR cobrindo todos os critérios de aceite e checklist de testes marcado, seguindo o [modelo de testes](../README.md#tests), quando a tarefa tem código
-- [ ] Checklist de testes de integração marcado, seguindo o [modelo de testes de integração](../README.md#integration-tests), quando um critério depende de banco, rota, permissão ou da resposta da API
+- [ ] Toda linha ou condição com lógica que o SonarQube Cloud aponta como não coberta no código novo do PR tem teste, seguindo o [modelo de testes](../README.md#tests); o que ficou sem teste de propósito está explicado no PR
+- [ ] Cada regra do card tem pelo menos um teste (unitário ou de integração), com entradas que fariam o teste falhar se a regra estivesse errada; o revisor confere ao ler os testes
+- [ ] Todo fluxo que depende de banco, rota, permissão ou da resposta da API tem teste de integração, seguindo o [modelo de testes de integração](../README.md#integration-tests)
 - [ ] Decisões de produto aplicáveis verificadas
 - [ ] Sem bug crítico conhecido aberto
 - [ ] Documentação atualizada no Git, quando aplicável (API, modelagem, LGPD, manuais)

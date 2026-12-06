@@ -6,6 +6,26 @@ Guia para rodar, entender e escrever os testes unitários do **AkaVision** (back
 >
 > Testes de integração ficam em outro guia: [testes-integracao.md](testes-integracao.md).
 
+## Responsabilidades e boas práticas
+
+- **Quem escreve os testes unitários:** o dev da tarefa. Quem escreve ou altera uma unidade com lógica escreve os testes dela, porque conhece a regra.
+- **Quando os testes são escritos:** na mesma branch e no mesmo Pull Request do código, antes de pedir revisão. Correção de bug começa por um teste que falha antes da correção.
+- **Quais unidades são testadas (backend):** as funções com lógica em `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`.
+- **Quais unidades são testadas (frontend):** os componentes que chamam a API ou recebem entrada do usuário, e as funções em `src/utils/`, `src/composables/` e `src/services/`.
+- **Como o dev sabe o que ainda falta testar:** o SonarQube Cloud analisa todo Pull Request e lista as linhas e condições do código novo que nenhum teste roda. Ver [Como decidir o que testar](#como-decidir-o-que-testar-sonarqube-cloud).
+- **Como o dev é avisado se um teste falha no PR:** o check do CI fica vermelho no Pull Request e o GitHub notifica quem abriu. O GitHub não deixa mesclar enquanto os unitários estiverem vermelhos.
+- **Onde ficam os resultados dos testes:** no SonarQube Cloud, que guarda o histórico de resultados e de cobertura de cada análise ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
+- **Quem corrige um teste quebrado:** quem alterou o código que quebrou o teste atualiza o teste no mesmo Pull Request. Quem encontra um teste quebrado ou fraco na `develop` abre um card `test`.
+- **Quem garante as boas práticas:** o revisor em todo Pull Request e o time em toda Planning, quando escolhe no SonarQube Cloud os arquivos antigos que vão ganhar teste.
+
+## Como saber se uma função ou componente precisa de teste
+
+Não é toda função nem todo componente. A unidade ganha teste unitário só quando passa nos sinais 1 **e** 2; o sinal 3 pega o que escapou:
+
+1. **Onde o arquivo está.** Backend: `core_api/services/`, `core_api/utils/` e `credenciais/db_router.py`. Frontend: componente que chama a API ou recebe entrada do usuário, e funções em `src/utils/`, `src/composables/` e `src/services/`. View com banco vai para integração; model, migration, settings, componente só de layout e componente que só recebe props e exibe, sem condição, não ganham unitário.
+2. **O que o código faz.** Precisa de teste quando decide algo (`if`/`else`, retorno antecipado), calcula ou transforma um valor, valida uma entrada, verifica permissão ou papel, ou trata um erro. Código que só repassa dados (constante, getter simples, chamada direta ao ORM sem condição, componente que só exibe as props) não precisa.
+3. **O que o SonarQube Cloud mostra.** Depois do push, a análise do PR lista as linhas e condições do código novo sem teste: pega o que os dois primeiros sinais deixaram passar.
+
 ## O que é um teste unitário aqui
 
 Um teste unitário verifica **uma unidade de código isolada** (uma função, um decorator, um componente Vue) sem depender de nada externo:
@@ -77,7 +97,8 @@ Comandos úteis:
 pytest tests/unit -v                                   # nome de cada teste
 pytest tests/unit/test_jwt_auth.py                     # um arquivo
 pytest tests/unit -k expirado                          # só testes com "expirado" no nome
-pytest tests/unit --cov --cov-report=term-missing      # cobertura com linhas não testadas
+pytest tests/unit                                      # já mostra a cobertura e as linhas não testadas (coluna Missing)
+pytest tests/unit --no-cov                             # sem cobertura (mais rápido, e para depurar com breakpoint)
 pytest tests/unit --cov --cov-report=html              # relatório em htmlcov/index.html
 ```
 
@@ -231,21 +252,58 @@ it('mostra a mensagem do servidor quando o login falha', async () => {
 
 `flushPromises()` espera as promessas pendentes (o `fetch` falso e o `response.json()`) terminarem antes do `expect`.
 
+## Como decidir o que testar: SonarQube Cloud
+
+O que precisa de teste não sai de uma lista feita à mão. Quem mostra é o SonarQube Cloud, que recebe a cobertura do CI a cada push.
+
+### No PR (código novo)
+
+1. Abra o PR e espere o CI terminar.
+2. No PR, clique no check do **SonarQube Cloud** para abrir a análise.
+3. Em **Coverage on New Code**, abra a lista de arquivos e clique em um deles.
+4. Linha **vermelha**: nenhum teste passa por ela. Linha **amarela**: o teste passa, mas só por um lado do `if`/`else` (condição não coberta).
+5. Escreva um teste para cada linha ou condição que tem lógica e dê push. Repita até o Quality Gate ficar verde (pelo menos 80% de cobertura no código novo).
+6. Linha sem lógica (constante, reexport, getter simples) não ganha teste só para ficar verde: explique em um comentário no PR.
+
+Dá para ver o mesmo antes do push:
+
+```bash
+pytest tests/unit         # backend: a coluna "Missing" mostra as linhas sem teste
+npm run test:coverage                               # frontend: abra coverage/index.html
+```
+
+No PR, o resumo do job `sonarqube` do CI também lista as funções dos arquivos alterados que ainda têm linha sem teste (`scripts/list_untested_functions.py` no backend, `scripts/list-untested-code.js` no frontend). É só um relatório: não reprova o PR.
+
+### No código antigo (a cada Sprint)
+
+A lista de arquivos por linhas não cobertas está em Measures → Coverage → Uncovered Lines: [backend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-BACKEND&metric=uncovered_lines&view=list) e [frontend](https://sonarcloud.io/component_measures?id=DenariusData_API-6SEM-FRONTEND&metric=uncovered_lines&view=list). Na Planning, o time pega os arquivos com mais linhas não cobertas e maior complexidade e abre tarefas de teste para eles.
+
+Scripts de deploy, de stress, dos hooks do git e as settings do Django ficam fora da conta de cobertura (`sonar.coverage.exclusions` no `sonar-project.properties`), porque as suítes não rodam esse código.
+
 ## Passo a passo para escrever um teste novo
 
-1. Escolha uma função ou componente com regra de negócio (validação, cálculo, decisão).
-2. Crie o arquivo em `tests/unit/` com o nome do arquivo testado (`test_<arquivo>.py` ou `<Componente>.spec.js`).
-3. Liste os casos: caminho feliz, entrada inválida, erro da dependência externa.
+1. Pegue uma linha ou condição que o SonarQube Cloud mostra como não coberta e ache a função ou o componente dona dela.
+2. Crie o arquivo em `tests/unit/` com o nome do arquivo testado (`test_<arquivo>.py` ou `<Componente>.spec.js`), se ainda não existir.
+3. Liste os casos que levam até essa linha: caminho feliz, entrada inválida, erro da dependência externa.
 4. Troque toda dependência externa por mock (`patch.object` no Python, `vi.fn`/`vi.stubGlobal` no JS).
 5. Escreva no padrão AAA, com o nome do teste dizendo o comportamento (`test_token_expirado_e_recusado`).
 6. Rode só o arquivo novo, depois a suíte inteira.
 7. Faça o teste falhar de propósito uma vez (mude o valor esperado) para ter certeza de que ele testa algo.
+8. Dê push e confira no SonarQube Cloud que a linha saiu da lista.
+
+Cobertura serve para achar o que não tem teste; não é o objetivo. O SonarQube Cloud só sabe que a linha rodou: não sabe se o teste é bom. Uma soma testada só com `0 + 0` cobre a linha e passa mesmo se o código subtrair. Por isso:
+
+- escolha entradas que fariam o teste falhar se a regra estivesse errada (`2 + 3`, e os valores-limite);
+- todo teste termina com um `assert`/`expect` que confere o resultado;
+- cada regra do card tem pelo menos um teste, unitário ou de integração.
+
+Esses três pontos quem confere é o revisor, lendo os testes; teste que não cumpre é recusado mesmo com a cobertura verde.
 
 Se o teste precisar de banco ou de outro serviço rodando, ele não é unitário: vai para `tests/integration/`.
 
 ## CI
 
-Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`: job `test` no backend, `unit-tests` no frontend). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho. No backend o `test` é obrigatório para o merge; no frontend o revisor não aprova PR com teste vermelho (ver o [modelo](../../README.md#tests)).
+Os dois repositórios rodam os unitários no GitHub Actions em todo PR e push para `main` e `develop` (`.github/workflows/ci.yml`: job `test` no backend, `unit-tests` no frontend). O job roda depois do `lint`; se algum teste falhar, o PR fica vermelho. Os unitários são check obrigatório para o merge nos dois repositórios (`test` no backend, `unit-tests` no frontend), e o merge na `develop` também exige o check do SonarQube Cloud verde (ver o [modelo](../../README.md#tests)).
 
 ```text
 backend:  lint ──> test ──> integration-tests
