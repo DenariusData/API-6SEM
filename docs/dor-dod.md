@@ -24,6 +24,7 @@ Antes de uma tarefa entrar na Sprint e ser atribuída a alguém:
 - [ ] Modelo de dados disponível, quando a tarefa mexe no banco ([modelagem](https://github.com/DenariusData/API-6SEM-BACKEND/blob/develop/docs/modelagem-banco/modelagem-dados.md))
 - [ ] Critérios de aceite objetivos (sem "funciona bem" ou "é rápido" sem número); os testes seguem o [modelo de testes](../README.md#tests) e o [modelo de testes de integração](../README.md#integration-tests)
 - [ ] Contrato da rota definido (endpoint, status e resposta esperada), quando a tarefa cria ou muda uma rota
+- [ ] Fluxos que atravessam camadas (banco, rota, permissão, tela + API) marcados no card, com os casos de teste de integração escritos pelo Tester na Planning (3 a 6 casos: objetivo, entrada esperada, resultado esperado)
 
 ## DoD — Definition of Done
 
@@ -47,6 +48,7 @@ Para a tarefa ser movida para **Concluído**:
 - [ ] Toda linha ou condição com lógica que o SonarQube Cloud aponta como não coberta no código novo do PR tem teste, seguindo o [modelo de testes](../README.md#tests); o que ficou sem teste de propósito está explicado no PR
 - [ ] Cada regra do card tem pelo menos um teste (unitário ou de integração), com entradas que fariam o teste falhar se a regra estivesse errada; o revisor confere ao ler os testes
 - [ ] Todo fluxo que depende de banco, rota, permissão ou da resposta da API tem teste de integração, seguindo o [modelo de testes de integração](../README.md#integration-tests)
+- [ ] Testes de integração escritos pelo Tester, um por caso, e todos os casos com ✅ no card do Jira ([casos de teste](../README.md#integration-test-plan)); testes escritos até 2 dias antes do fim da Sprint ([prazos](../README.md#integration-deadlines))
 - [ ] Decisões de produto aplicáveis verificadas
 - [ ] Sem bug crítico conhecido aberto
 - [ ] Documentação atualizada no Git, quando aplicável (API, modelagem, LGPD, manuais)

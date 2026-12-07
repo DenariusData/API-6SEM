@@ -199,6 +199,7 @@ Closed decisions made by the Product Owner that orient every User Story. Changin
 - Unit tests written following the [unit test rules](#tests): every line and condition with logic that SonarQube Cloud reports as uncovered on the PR's new code has a test
 - CI passing (lint, unit tests, integration tests, build), no open conflicts
 - SonarQube Cloud Quality Gate green on the PR
+- Integration test cases written by the Tester at Planning, each with an automated integration test, and every case ✅ on the Jira card ([test cases](#integration-test-plan))
 - Acceptance criteria validated by the Product Owner
 - Applicable Product Decisions (business rules) verified
 - Documentation updated in Git, when applicable
@@ -522,37 +523,76 @@ A failed test turns the PR red. The coverage sent to SonarQube Cloud adds unit a
 
 # 🔗 Integration Test Model
 
-Every acceptance criterion that **crosses layers** (it depends on the database, a real HTTP request, permissions, or a screen talking to the API) follows the **Integration Test Model** below. The unit test proves that each piece works alone; the integration test proves that the pieces work **together**, the way the user uses the system. Because it needs the pieces assembled, it has its own path: it depends on the data model and the route contract, runs in an environment with a real database, runs **after** the unit tests in CI and protects the deploy, which applies the migrations on the VM.
+Every flow that **crosses layers** (it depends on the database, a real HTTP request, permissions, or a screen talking to the API) gets an integration test. The unit test proves that each piece works alone and is written by the task's developer, driven by SonarQube Cloud. The integration test proves that the pieces work **together**, the way the user uses the system, and is **planned, written and run by the team's Tester (QA)**: a fixed person who does not develop cards.
 
 | Guide | Backend | Frontend |
 |-------|---------|----------|
 | [Integration tests: step by step](docs/testes/testes-integracao.md) | `pytest tests/integration` | `npm run test:integration` |
 | [Unit tests](docs/testes/testes-unitarios.md) | `pytest tests/unit` | `npm run test:unit` |
 
+## 👥 Responsibilities and good practices
+
+- **Who writes the integration tests:** the **Tester (QA)**, defined for the whole project. The developer writes the code and the unit tests; the Tester writes the test cases and the integration tests of the same card, in the same branch.
+- **When the test is created:** **before or at the start of the Sprint**, at Sprint Planning, together with the story: the Tester writes the [test cases](#integration-test-plan) on the Jira card. The cases guide the development and are ready before the code.
+- **When the test runs:** **during the whole Sprint**, not only at the end: on the Tester's machine while writing it, and by CI on every push, after the unit tests. Running only at the end finds problems too late.
+- **What is tested:** the methods and routes working together: authenticate, read data, save records, check permissions, a screen with the API answer ([what is tested](#2--what-is-tested)).
+- **How a failure reaches the developer:** the `integration-tests` job turns the PR red and GitHub e-mails the author; the Tester marks the case ❌ on the Jira card, saying what happened.
+- **Where the results are kept:** each case's result on the Jira card, each run in GitHub Actions (shown on the PR), and the coverage in SonarQube Cloud. The PR reaches the card through the `AKA-<n>` in its title.
+- **Who guarantees the good practices:** the reviewer on every PR, with the [integration rules](#integration-rules).
+
 ## 🧭 Integration Test Flow: who does what, and when
 
-The path of a criterion that needs an integration test, from the card to the VM. It runs alongside the [Task Flow](#task-flow); the steps marked **🔗** exist only for integration tests.
+It runs alongside the [Task Flow](#task-flow) and the [unit test flow](#tests).
 
 | # | Moment | Who | What | Where |
 |---|---|---|---|---|
-| 1 | Refinement, before the Sprint | **PO** and **team** | 🔗 Mark the criteria that cross layers (database, route, permission, screen + API): they will need an integration test | Jira card |
-| 2 | Sprint Planning | **Team** | Checks the **DoR**. 🔗 For those criteria, the **data model** is available and the **route contract** (endpoint, status codes and response body) is defined | Planning |
-| 3 | The developer takes the card, before coding | **Task developer** | 🔗 Finds each behavior that crosses layers (route, database, permission, screen with the API): each one gets an integration test | Branch |
-| 4 | Before writing the test | **Developer** | 🔗 Prepares the environment: Docker with both PostgreSQL databases and `.env`; on the frontend, the MSW handler with the response from the route contract | Developer machine |
-| 5 | While coding | **Developer** | Writes each integration test together with the code: data created in the test database, a real request, checks on status, database and side effects. Only Ollama is mocked | Branch |
-| 6 | Before pushing | **Developer** | 🔗 Runs `pytest tests/integration` or `npm run test:integration` whenever the change touches the database, a route or a screen | Developer machine |
-| 7 | Every push (automatic) | **CI** | 🔗 The `integration-tests` job runs **after** the unit tests pass, starting PostgreSQL as a service and applying the migrations | GitHub Actions |
-| 8 | Review | **Reviewer** | 🔗 Checks that every criterion that crosses layers has an integration test and that the frontend MSW handlers match the real backend response | PR |
-| 9 | Merge and deploy | **Developer** and **pipeline** | Squash and merge with CI green. 🔗 The deploy to the VM applies the migrations, already validated by the integration tests | `develop` → VM |
-| 10 | Acceptance | **PO** | Validates the criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
+| 1 | Sprint Planning | **PO**, **team** and **Tester** | Checks the **DoR**: the flows that cross layers are marked, the data model is available and the route contract (endpoint, status codes and response body) is defined. The **Tester writes the [test cases](#integration-test-plan)** on the card: 3 to 6, each with objective, input and expected result | Jira card |
+| 2 | The developer takes the card | **Developer** | Creates the branch and codes with unit tests ([unit test flow](#tests)) | Branch |
+| 3 | During the Sprint | **Tester** | Writes one integration test per case, in the same branch: Docker with both PostgreSQL databases and `.env`; on the frontend, the MSW handler with the response from the route contract. Runs it locally and writes its name on the card, beside the case | Branch, Jira card |
+| 4 | Every push (automatic) | **CI and SonarQube Cloud** | Unit tests first; the `integration-tests` job runs **after** they pass, with PostgreSQL as a service and the migrations applied. SonarQube Cloud adds the coverage of both | GitHub Actions, SonarQube Cloud |
+| 5 | CI green | **Tester** | Marks each case ✅ or ❌ on the card. A ❌ caused by the code goes back to the developer with the case ID; after the fix, only that case is checked again | Jira card |
+| 6 | Review | **Reviewer** | Checks the [integration rules](#integration-rules) and that the MSW handlers match the real backend response, and opens the card from the PR: no approval with a case ❌ | PR, Jira card |
+| 7 | Merge and deploy | **Developer** and **pipeline** | Squash and merge with CI green, Quality Gate green, every case ✅ and 1 approval. The deploy to the VM applies the migrations, already validated by the integration tests | `develop` → VM |
+| 8 | Acceptance | **PO** | Validates the criteria on the delivered feature; with the **DoD** complete, the card moves to Done | Jira |
 
 | Role | Steps | In one line |
 |---|---|---|
-| PO and team | 1, 2 | Mark the criteria that cross layers and make sure the data model and the route contract exist |
-| Developer | 3, 4, 5, 6, 9 | Plans the integration lines, prepares the environment and tests the whole flow |
-| CI | 7 | Runs the integration tests only after the unit tests, with a real database |
-| Reviewer | 8 | The gate: no approval if a criterion that crosses layers has no integration test |
-| PO | 10 | Accepts the delivery |
+| PO and team | 1 | Mark the flows that cross layers and make sure the data model and the route contract exist |
+| Tester (QA) | 1, 3, 5 | Writes the test cases at Planning, writes the integration tests and marks the results on the card |
+| Developer | 2, 7 | Writes the code and the unit tests, and fixes the code when a case fails |
+| CI and SonarQube Cloud | 4 | Run the integration tests only after the unit tests, with a real database, and add up the coverage |
+| Reviewer | 6 | No approval with a case ❌ or a rule broken |
+| PO | 8 | Accepts the delivery |
+
+## 🤝 Unit and integration together
+
+Two different flows, with different owners, in the **same branch, the same PR and the same CI**. Neither puts a test plan in the PR: the unit test is driven by SonarQube Cloud, the integration test by the cases on the card.
+
+| | Unit test | Integration test |
+|---|---|---|
+| **Who writes** | The task's developer | The Tester (QA) |
+| **What drives it** | SonarQube Cloud: the uncovered lines and conditions on new code | The test cases written at Planning |
+| **When it is created** | Together with the code | At Planning (the cases), during the Sprint (the tests) |
+| **What it checks** | One function or component alone | A flow across layers: database, route, permission, screen + API |
+| **When it runs in CI** | First | Only after the unit tests pass |
+| **Done when** | Quality Gate green: at least 80% coverage on new code | Every case ✅ and `integration-tests` green |
+
+- **Where the two meet:** an uncovered line that SonarQube Cloud shows in a **view, route or permission check** is not a unit test: the developer tells the Tester, and it becomes a case in the plan.
+- **Coverage is shared:** a line run only by an integration test also counts in SonarQube Cloud.
+- **Nobody tests the same thing twice:** each format, message and `if`/`else` is unit tested; the integration case checks only what crosses layers.
+
+<span id="integration-deadlines"></span>
+
+## ⏱️ Deadlines in the Sprint
+
+| What | When |
+|---|---|
+| Test cases on the card | At Sprint Planning |
+| Integration tests written | During the Sprint, before the review |
+| Results (✅/❌) on the card | Up to 1 working day after CI is green |
+| Test freeze | A card whose integration tests are not written **2 days before the end of the Sprint** moves to the next one |
+
+When time is short: 1) permission and database cases, 2) the errors the user sees, 3) the rest. Old flows without a test become `test` cards at the next Planning.
 
 ## 📌 The model in one table
 
@@ -560,28 +600,28 @@ The path of a criterion that needs an integration test, from the card to the VM.
 |---|---|
 | **What is integrated?** | Backend: HTTP request → URL → view → service → ORM → PostgreSQL (migrations, triggers, `pgvector`), with both databases. Frontend: screen → `src/services/api.js` → `fetch` → updated screen. |
 | **What is real, what is mocked?** | Backend: everything is real except Ollama. Frontend: the screen is real; the API is answered by MSW. |
-| **What is tested?** | Every acceptance criterion that depends on the database, a real request, permissions or a screen with the API: the happy path, each error the user sees, each role rule and each side effect. |
+| **What is tested?** | Each test case of the plan: the happy path, each error the user sees, each role rule and each side effect of a flow that crosses layers. |
 | **What must exist first?** | The data model and the route contract (endpoint, status codes, response body). |
-| **When is it written?** | Together with the code, in the same branch and PR. |
-| **When does it run?** | Locally before pushing whenever the database, a route or a screen changes, and by CI on every PR and every push to `develop` and `main`, **after** the unit tests. |
+| **Who writes, who checks?** | The Tester (QA) writes the cases and the tests and marks the results. The reviewer checks the rules. |
+| **When is it created?** | The cases at Sprint Planning; the tests during the Sprint, in the task's branch and PR. |
+| **When does it run?** | During the whole Sprint: locally while it is written, and by CI on every PR and every push to `develop` and `main`, **after** the unit tests. |
 | **Where does it run?** | Backend: Docker with both PostgreSQL databases; Django creates `test_rag` and `test_credenciais` and drops them at the end. Frontend: `jsdom` with MSW; the backend does not need to run. |
-| **Who writes, who checks?** | The task's developer writes. The reviewer checks that every criterion that crosses layers is covered. |
 | **Where does it live?** | `tests/integration/` in each repository, one file per feature or flow. |
-| **When is it done?** | Every flow that crosses layers has an integration test and `integration-tests` is green in CI. |
+| **When is it done?** | Every case of the plan is ✅, each one with an automated test, and `integration-tests` is green in CI. |
 
 ## 🔁 From requirement to integration test
 
 ```mermaid
 flowchart LR
-    A[Requirement<br/>aligned by the PO with the client] --> B[Jira card<br/>criteria that cross layers marked]
-    B --> C[DoR<br/>data model + route contract]
-    C --> E[Environment<br/>PostgreSQL + migrations / MSW]
-    E --> F[Code + integration tests<br/>same branch]
-    F --> G[Pull Request<br/>template filled]
-    G --> H[CI<br/>unit first, then integration with PostgreSQL]
-    G --> I[Review<br/>layers covered, MSW = real API]
-    H --> J[Merge into develop]
-    I --> J
+    A[Requirement<br/>aligned by the PO with the client] --> B[Sprint Planning<br/>Tester writes the test cases on the card]
+    B --> D[Tester writes the<br/>integration tests]
+    B --> E[Developer writes code<br/>+ unit tests]
+    D --> H[CI<br/>unit first, then integration with PostgreSQL]
+    E --> H
+    H --> T[Tester marks each case<br/>✅ or ❌ on the card]
+    T -- case failed --> E
+    T --> I[Review]
+    I --> J[Merge into develop]
     J --> K[Deploy to the VM<br/>migrations already validated]
 ```
 
@@ -596,8 +636,8 @@ An integration test checks **a flow**: several units working together with real 
 | **Mocked** | Ollama, with `unittest.mock.patch` (it is slow, answers differently each time and CI has no model) | The backend API, answered by MSW (`tests/integration/server.js`) |
 | **Example** | `POST /api/auth/login/` with the wrong password → 401 | Question to the AI with the API answering 503 → "O serviço de IA está indisponível no momento" |
 
-- **The flow is not a unit.** The unit test checks `excerpt_rectangles` alone; the integration test checks that `GET /api/documents/<id>/paginas/<n>/highlight/` returns 403 for a user without permission.
-- **An acceptance criterion can need both.** The rule in a unit test, the wiring in an integration test.
+- **The flow is not a unit.** The unit test checks `validarClausulas` (`src/utils/termos.js`) alone; the integration test checks that `POST /api/termos/` with a validity of 0 days returns 400 pointing to `validade_dias`.
+- **A rule can need both.** The logic in a unit test, the flow in an integration test.
 - **Not an integration test** (it gets a unit test): the logic of one function or component, every date format, every message.
 
 Every integration test is independent:
@@ -614,9 +654,9 @@ Every integration test is independent:
 
 | # | What | Example in the code |
 |---|---|---|
-| 1 | Each acceptance criterion that crosses layers, with at least one test | AKA-71 "Respeita a permissão do usuário": `test_highlight_without_permission_is_403` |
-| 2 | The happy path: right status, data saved, screen updated | `test_highlight_returns_the_rectangles_of_the_excerpt` |
-| 3 | Each error the user can see: 400, 401, 403/404, 415, 429, 503 | `test_highlight_without_token_is_401` |
+| 1 | Each case of the Tester's [test plan](#integration-test-plan), with at least one automated test | AKA-117 CT-01 "Termo obrigatório vencido": `test_obrigatorio_vencido_bloqueia_ate_aceitar_de_novo` (`test_termos.py`) |
+| 2 | The happy path: right status, data saved, screen updated | `test_aceite_fica_gravado_com_usuario_termo_versao_e_data` (`test_termos.py`) |
+| 3 | Each error the user can see: 400, 401, 403/404, 415, 429, 503 | `test_validade_fora_do_intervalo_e_recusada` (`test_termos.py`), `test_sem_token_e_401` (`test_dados_pessoais.py`) |
 | 4 | Each rule that depends on the role (Engenharia, Qualidade, Administrador) | `test_outros_papeis_recebem_403` (`test_consulta_auditoria.py`) |
 | 5 | Each side effect: history, audit log, question record | `test_negado_nao_grava_log_de_acesso` (`test_existencia_minima.py`) |
 | 6 | Database rules that only exist in PostgreSQL: migrations, triggers, append-only tables | `test_update_por_sql_direto_e_recusado_pelo_banco` (`test_log_imutavel.py`) |
@@ -639,19 +679,15 @@ Every integration test is independent:
 
 ## 3. ⏱️ When it is tested
 
-The steps below are part of the [Integration Test Flow](#integration-tests) and of the full [Task Flow](#task-flow).
-
 | Moment | What happens | Who |
 |---|---|---|
-| Refinement | The criteria that cross layers are marked on the card | PO, team |
-| Planning ([DoR](#dor)) | Data model available and route contract defined for those criteria; otherwise the card does not start | Team |
-| Before the first test | Environment ready: Docker with both databases and `.env` (backend); MSW handler with the contract's response (frontend) | Developer |
-| While coding | Each integration test is written together with the route or screen it checks | Developer |
-| Before pushing | `pytest tests/integration` or `npm run test:integration` is green whenever the database, a route or a screen changed | Developer |
+| Sprint Planning ([DoR](#dor)) | Flows that cross layers marked, data model and route contract ready; the test cases are written on the card | PO, team, Tester |
+| During the Sprint | Each case gets an integration test, run locally while it is written | Tester |
 | Every PR and push to `develop`/`main` | `integration-tests` runs after the unit tests, with PostgreSQL as a service | CI |
-| Review | Every criterion that crosses layers is covered and the MSW handlers match the real API; otherwise **Request changes** | Reviewer |
+| CI green | Each case is marked ✅ or ❌ on the card; a ❌ goes back to the developer | Tester |
+| Review | The rules hold and every case is ✅; otherwise **Request changes** | Reviewer |
 | After the merge | The deploy applies the migrations on the VM; the tests keep running on every later PR | Pipeline, CI |
-| When a backend response changes | The frontend MSW handler is updated in the same cycle: nothing checks it automatically | Developer |
+| When a backend response changes | The developer tells the Tester, who updates the MSW handler in the same cycle | Developer, Tester |
 
 ## 4. 📝 The model
 
@@ -736,16 +772,19 @@ describe('<flow>', () => {
 
 ### 4.4 Unit and integration in the same PR
 
-A PR usually has both kinds. Example from [API-6SEM-BACKEND#69](https://github.com/DenariusData/API-6SEM-BACKEND/pull/69) (AKA-71):
+A PR usually has both kinds. Example from AKA-117, the validity of each term ([backend#72](https://github.com/DenariusData/API-6SEM-BACKEND/pull/72), [frontend#56](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/56)):
 
 | Behavior | Unit or flow | Test (file → name) | Type |
 |---|---|---|---|
-| Excerpt highlighted in the document | `core_api/services/excerpt_highlight.py` → `excerpt_rectangles` | `tests/unit/test_excerpt_highlight.py` → `test_each_excerpt_line_found_on_the_page_gets_a_rectangle` | Unit |
-| The highlight respects the user's permission | `core_api/views/visualizacao_views.py` → `excerpt_highlight_view` (route + permission + database) | `tests/integration/test_visualizacao.py` → `test_highlight_without_permission_is_403` | Integration |
+| The validity must be a whole number from 1 to 3650 days | `src/utils/termos.js` → `validarClausulas` | `tests/unit/termos.spec.js` → "recusa validade fora de 1 a 3650 dias ou não inteira" | Unit (SonarQube Cloud) |
+| The API refuses an invalid validity | `POST /api/termos/` (route + admin permission + database) | `tests/integration/test_termos.py` → `test_validade_fora_do_intervalo_e_recusada` | Integration (plan CT-04) |
+| An expired mandatory term blocks access until accepted again | Login → `GET /api/documents/meus/` → `AceiteTermo` in PostgreSQL | `tests/integration/test_termos.py` → `test_obrigatorio_vencido_bloqueia_ate_aceitar_de_novo` | Integration (plan CT-01) |
 
-### 4.5 Integration rules (the author follows, the reviewer verifies)
+<span id="integration-rules"></span>
 
-- Every flow that crosses layers has at least one integration test
+### 4.5 Integration rules (the Tester follows, the reviewer verifies)
+
+- Every case of the plan has at least one automated integration test, named in the plan
 - The happy path, each error the user sees and each role rule of the flow have a test
 - Side effects are checked (history, audit log, saved data), not only the status code
 - Each test creates its own data and depends on no other test
@@ -755,10 +794,37 @@ A PR usually has both kinds. Example from [API-6SEM-BACKEND#69](https://github.c
 
 ### 4.6 Responsibility
 
-- **Author:** owns the integration tests of the flows they change, prepares the environment and keeps the MSW handlers in line with the backend.
-- **Reviewer:** approves only when every flow that crosses layers has an integration test and the rules above hold.
-- **Refused in review** (Request changes): a criterion that depends on the database or the API with no integration test; a test that depends on a manual seed or on another test; a test that only checks the status code when the criterion saves data; a backend response change with no MSW update.
-- **Broken integration test on `develop`:** whoever finds it opens the fix right away or tells whoever made the last merge.
+- **Tester (QA):** a fixed person on the team, who does not develop cards. Writes the test cases at Planning and the integration tests during the Sprint, keeps the MSW handlers in line with the backend and marks each case ✅ or ❌ on the card.
+- **Developer:** writes the code and the unit tests, keeps the route contract, fixes the code when a case fails and tells the Tester when a backend response changes.
+- **Reviewer:** approves only when every case of the plan is ✅ and the rules above hold.
+- **Refused in review** (Request changes): a case of the plan with no automated test or ❌; a test that depends on a manual seed or on another test; a test that only checks the status code when the flow saves data; a backend response change with no MSW update.
+- **Broken integration test on `develop`:** whoever finds it tells the Tester right away, who opens the fix.
+
+<span id="integration-test-plan"></span>
+
+### 4.7 The test cases (Tester)
+
+The Tester writes the test cases in the description of the **Jira card** at Sprint Planning, together with the story, and edits the **same table** with the automated test and the result. The PR links to the card through the `AKA-<n>` in its title, so the reviewer opens the cases with one click; nothing is copied into the PR, as in the unit test flow. Each case is a concrete situation with an objective, an input and an expected result that can be checked: acceptance criteria are not copied. **3 to 6 cases** per card.
+
+```markdown
+## Casos de teste de integração — AKA-<n>
+
+| ID | Objetivo | Entrada esperada | Resultado esperado | Responsável | Teste automático | Status |
+|---|---|---|---|---|---|---|
+| CT-01 | | | | @<tester> | | ⏳ |
+
+Status: ⏳ A executar · ✅ Passou · ❌ Falhou (volta para o dev com o ID do caso)
+```
+
+Example: AKA-117, validity of each consent ([backend#72](https://github.com/DenariusData/API-6SEM-BACKEND/pull/72), [frontend#56](https://github.com/DenariusData/API-6SEM-FRONTEND/pull/56)):
+
+| ID | Objetivo | Entrada esperada | Resultado esperado | Responsável | Teste automático | Status |
+|---|---|---|---|---|---|---|
+| CT-01 | Verificar se o termo obrigatório vencido bloqueia o acesso | Usuário que aceitou um termo obrigatório de 30 dias há 30 dias | Login avisa termos pendentes; "Meus documentos" responde 403 até aceitar de novo, depois 200 | Tester | `test_termos.py` → `test_obrigatorio_vencido_bloqueia_ate_aceitar_de_novo` | ✅ |
+| CT-02 | Verificar se o termo opcional vencido volta sem bloquear | Usuário que aceitou um termo opcional de 30 dias há 30 dias | O opcional volta como pendente; o acesso continua liberado (200) | Tester | `test_termos.py` → `test_opcional_vencido_volta_como_pendente_sem_bloquear` | ✅ |
+| CT-03 | Verificar se o vencimento é registrado na auditoria | Termo obrigatório vencido e login do usuário | Um registro `TERMO_VENCIDO` por termo vencido, com o id do usuário | Tester | `test_termos.py` → `test_login_registra_o_vencimento_no_log` | ✅ |
+| CT-04 | Verificar se a validade inválida é recusada | Administrador cadastra termo com validade de 0 dias | 400 apontando o campo `validade_dias` | Tester | `test_termos.py` → `test_validade_fora_do_intervalo_e_recusada` | ✅ |
+| CT-05 | Verificar se a tela avisa que o aceite venceu | API devolve termo pendente com `vencido: true` | Aviso de que o aceite anterior venceu | Tester | `termos.spec.js` → "avisa na tela de termos que o aceite anterior venceu" | ✅ |
 
 ## 5. 🗺️ Integration test map
 
