@@ -335,13 +335,13 @@ O job `sonarqube` roda as duas suítes juntas (`pytest tests` no backend, `npm r
 
 ## Passo a passo para escrever um teste novo
 
-1. Escolha um fluxo que atravessa camadas (ex.: "admin cadastra usuário e ele consegue logar").
+1. Quem escreve é o Tester (QA). Pegue um caso de teste escrito na Planning (ex.: CT-01 "Verificar se o termo obrigatório vencido bloqueia o acesso"): cada caso vira pelo menos um teste automático. Linha que o SonarQube Cloud aponta como descoberta numa view, rota ou checagem de permissão também vira caso, e não teste unitário. Veja o [formato do caso](../../README.md#integration-test-plan).
 2. Crie o arquivo em `tests/integration/`.
 3. **Backend**: herde de `TestCase` (ou `TransactionTestCase` se envolver trigger/migration), declare `databases` se usar os dois bancos e crie os dados no `setUpTestData`/`setUp`. Chame a API pelo `self.client`.
 4. **Frontend**: registre as respostas da API com `server.use(http.<metodo>(url, handler))`, monte a tela e interaja como o usuário. Use `vi.waitFor` para esperar a resposta.
 5. Mocke só o que não dá para rodar no CI (Ollama). Banco, rotas e componentes ficam reais.
 6. Confira o resultado visível (status/JSON, texto na tela) **e** o efeito colateral (linha no banco, token no `localStorage`).
-7. Confira as [regras de integração](../../README.md#integration-tests) (seção 4.5) antes de pedir revisão.
+7. Escreva o nome do teste na coluna *Teste automático* do caso, no card do Jira, e confira as [regras de integração](../../README.md#integration-rules) (seção 4.5). Com o CI verde, marque cada caso ✅ ou ❌ no card.
 
 ## Problemas comuns
 
